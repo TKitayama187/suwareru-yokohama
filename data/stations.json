@@ -1,0 +1,1038 @@
+{
+  "version": 4,
+  "name": "座れっぱなし",
+  "route": "JR横浜線 上り 相模原→東神奈川（平日朝 7:10〜8:28 前後の普通）",
+  "cars": 8,
+  "carOrientation": "上り（東神奈川方面）の先頭が1号車、最後尾（八王子寄り）が8号車。E233系6000番台 8両。",
+  "usualCar": 7,
+  "usualCarNote": "後ろから2両目。東神奈川2番線の乗換専用階段に近い、という北山さんの体感。停車位置情報とも一致。",
+  "calibration": {
+    "car": 7,
+    "afterMachida": 0.5,
+    "afterShinYokohama": 0.7,
+    "source": "user-report",
+    "note": "町田で座れるのがだいたい2回に1回。新横浜でも降りる人が多く、そのあとさらに上がる。上げ幅0.70は体感の方向を反映した推定値。2026-11-26（8:20・7号車・町田で着席）と2026-11-27（8:28・7号車・町田では着席できず、新横浜で着席）を合わせると、ピーク帯の7号車は町田で2日中1日座れており、50%校正と矛盾しないため afterMachida=0.5 は据え置き。11/27は町田で4番席が空いたが取れなかった（ユーザー着席率の校正対象）。11/19の7:10は早い便で降車が少なかった観測のため、校正値ではなく時刻係数（ヒューリスティック）で扱う。",
+    "afterShinYokohamaNote": "7号車の目標0.70は体感の方向。新横浜の階段は2・4・5号車寄りのため、位置モデルを優先し7号車は強制していない。"
+  },
+  "notes": [
+    "停車駅の順は実際のダイヤどおり、相模原→矢部→淵野辺→古淵→町田→…→東神奈川。淵野辺は相模原の次（相模原の手前ではない）。",
+    "橋本（京王・相模線乗換）は乗車前の駅。朝の上りはここまでの乗換客で既に混んでいる、と仮定する。",
+    "設備位置は主に「わだっつ 電車の停車位置」（上りホーム）。公式構内図の転載ではない。",
+    "朝の降車量・乗換/出口の比は、年間の乗車人員と路線構造からの推定。列車・号車別の実測ではない。",
+    "早い便（例: 7:10）は町田などで降りる人が少ない、という観測（2026-11-19）がある。モデルでは相模原発時刻に対する降車の時刻係数を掛ける（ピーク 8:00–8:40 を 1.0、7:10 を約 0.5）。乗車量は下げない。ヒューリスティックであり、号車別の実測の代替ではない。",
+    "着座の主指標は「町田で座れる見込み」。新横浜のあとは参考値。v4でこの方針に変更。"
+  ],
+  "stations": [
+    {
+      "id": "sagamihara",
+      "name": "相模原",
+      "role": "ride",
+      "dailyBoardings": 27962,
+      "dailyBoardingsSource": "WikipediaがJR東日本2024年度として引用",
+      "morningAlightIndex": 8,
+      "morningBoardIndex": 20,
+      "volumeNote": "乗車駅。朝の上りでは乗る人が多く、降りる人は出口が中心（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "北口・南口（改札1か所）"
+      ],
+      "transferCars": {
+        "2": 0.9,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "exitCars": {
+        "2": 0.9,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "access": [
+        {
+          "car": 2,
+          "type": "stairs",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "elevator",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "stairs",
+          "to": "改札（出口）",
+          "flow": "exit"
+        }
+      ],
+      "why": "相模原: 乗換なし。2・4・5号車が改札に近い。朝はここで乗る人が中心（推定）。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/2/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://ja.wikipedia.org/wiki/相模原駅",
+          "note": "27,962人（JR2024年度）"
+        }
+      ],
+      "uniformWalk": 0.15
+    },
+    {
+      "id": "yabe",
+      "name": "矢部",
+      "dailyBoardings": 11832,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 6,
+      "morningBoardIndex": 4,
+      "volumeNote": "乗換なしの小型駅。朝の上り降車は少なめ（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札（出口）"
+      ],
+      "transferCars": {
+        "3": 1,
+        "4": 1,
+        "5": 1
+      },
+      "exitCars": {
+        "3": 1.0,
+        "4": 0.9,
+        "5": 1.1
+      },
+      "access": [
+        {
+          "car": 3,
+          "type": "stairs",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "stairs-escalator",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "矢部: 乗換なし。降りる人は3〜5号車の階段・ES・EVに集まりやすい。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/2/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "11,832人（二次）"
+        }
+      ],
+      "uniformWalk": 0.12
+    },
+    {
+      "id": "fuchinobe",
+      "name": "淵野辺",
+      "dailyBoardings": 35132,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 16,
+      "morningBoardIndex": 8,
+      "volumeNote": "乗換なしだが乗車人員は多め（大学・市街地）。朝の上りでも出口降車が一定数あると推定。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "北口・南口（改札は2階に1か所）"
+      ],
+      "transferCars": {
+        "2": 1,
+        "3": 1,
+        "4": 1,
+        "6": 1
+      },
+      "exitCars": {
+        "2": 1.0,
+        "3": 0.8,
+        "4": 1.0,
+        "6": 1.0
+      },
+      "access": [
+        {
+          "car": 2,
+          "type": "stairs",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 3,
+          "type": "elevator",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "escalator",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 6,
+          "type": "stairs",
+          "to": "改札（出口）",
+          "flow": "exit"
+        }
+      ],
+      "why": "淵野辺: 乗換なし。2・4・6号車の階段・ES、3号車のEVが改札に近い。朝は出口利用が中心（推定）。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/2/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "35,132人（二次）"
+        }
+      ],
+      "uniformWalk": 0.16
+    },
+    {
+      "id": "kobuchi",
+      "name": "古淵",
+      "dailyBoardings": 22009,
+      "dailyBoardingsSource": "WikipediaがJR東日本2024年度として引用",
+      "morningAlightIndex": 9,
+      "morningBoardIndex": 5,
+      "volumeNote": "乗換なし。朝の上り降車は出口中心で中程度（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札1か所（出口）"
+      ],
+      "transferCars": {
+        "3": 1,
+        "4": 1,
+        "5": 1
+      },
+      "exitCars": {
+        "3": 1.0,
+        "4": 0.9,
+        "5": 1.1
+      },
+      "access": [
+        {
+          "car": 3,
+          "type": "stairs",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "escalator",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "古淵: 乗換なし。3〜5号車が改札に近い。朝は出口利用が中心（推定）。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/kobuchi-yokohamahome-info/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://ja.wikipedia.org/wiki/古淵駅",
+          "note": "22,009人（JR2024年度）"
+        }
+      ],
+      "uniformWalk": 0.12
+    },
+    {
+      "id": "machida",
+      "name": "町田",
+      "dailyBoardings": 100118,
+      "dailyBoardingsSource": "JR東日本 各駅の乗車人員 2024年度",
+      "morningAlightIndex": 100,
+      "morningBoardIndex": 35,
+      "volumeNote": "線内最大。朝の上りは小田急（新宿方面）への乗換降車が厚い、という体感と整合。中央改札の北口が小田急連絡。ターミナル改札はバス・ターミナルプラザ向きで乗換には不向き。",
+      "transferShare": 0.65,
+      "exitShare": 0.35,
+      "transferTargets": [
+        "小田急小田原線（徒歩連絡・北口ペデ）"
+      ],
+      "exitTargets": [
+        "中央改札の北口・南口",
+        "ターミナル改札"
+      ],
+      "transferCars": {
+        "3": 1.1,
+        "4": 1.2,
+        "5": 1.2,
+        "7": 1.0
+      },
+      "exitCars": {
+        "1": 0.7,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "7": 0.8
+      },
+      "access": [
+        {
+          "car": 1,
+          "type": "stairs",
+          "to": "ターミナル改札（バス・ターミナルプラザ）",
+          "flow": "exit"
+        },
+        {
+          "car": 3,
+          "type": "escalator",
+          "to": "中央改札（北口＝小田急連絡、南口）",
+          "flow": "both"
+        },
+        {
+          "car": 4,
+          "type": "escalator",
+          "to": "中央改札（北口＝小田急連絡、南口）",
+          "flow": "both"
+        },
+        {
+          "car": 5,
+          "type": "stairs-elevator",
+          "to": "中央改札",
+          "flow": "both"
+        },
+        {
+          "car": 7,
+          "type": "stairs",
+          "to": "中央改札",
+          "flow": "both"
+        }
+      ],
+      "why": "町田: 朝は小田急乗換が多く、中央改札（3〜5号車のES・階段、7号車の階段）に集中。1号車はターミナル口で、小田急乗換には使いにくい。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/2/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "改札と乗換",
+          "url": "https://machisaga.net/machida-station-deguchi-kaisatuguchi/",
+          "note": "中央改札北口が小田急連絡。ターミナル口は別。"
+        },
+        {
+          "label": "乗換経路",
+          "url": "https://machida-sagamiono-kurashi.com/machidaeki-norikae/",
+          "note": "小田急西口とJR中央口をペデで連絡。"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://www.jreast.co.jp/company/data/passenger/",
+          "note": "100,118人（公式2024年度）"
+        }
+      ],
+      "uniformWalk": 0.2
+    },
+    {
+      "id": "naruse",
+      "name": "成瀬",
+      "dailyBoardings": 17239,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 7,
+      "morningBoardIndex": 4,
+      "volumeNote": "乗換なし。朝の上り降車は少なめ（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札（出口）"
+      ],
+      "transferCars": {
+        "4": 1,
+        "5": 1,
+        "6": 1
+      },
+      "exitCars": {
+        "4": 1.1,
+        "5": 1.0,
+        "6": 1.0
+      },
+      "access": [
+        {
+          "car": 4,
+          "type": "stairs-elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 6,
+          "type": "escalator",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "成瀬: 乗換なし。4〜6号車が改札に近い。朝は出口利用が中心（推定）。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/2/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "17,239人（二次）"
+        }
+      ],
+      "uniformWalk": 0.12
+    },
+    {
+      "id": "nagatsuta",
+      "name": "長津田",
+      "dailyBoardings": 56211,
+      "dailyBoardingsSource": "JR東日本 各駅の乗車人員 2024年度",
+      "morningAlightIndex": 58,
+      "morningBoardIndex": 18,
+      "volumeNote": "東急田園都市線・こどもの国線乗換。朝の上りは渋谷方面への乗換降車が厚いと推定。",
+      "transferShare": 0.7,
+      "exitShare": 0.3,
+      "transferTargets": [
+        "東急田園都市線（渋谷・中央林間方面）",
+        "こどもの国線"
+      ],
+      "exitTargets": [
+        "南口・北口（横浜線改札）"
+      ],
+      "transferCars": {
+        "3": 1.3,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.1
+      },
+      "exitCars": {
+        "3": 1.1,
+        "4": 0.9,
+        "5": 0.9,
+        "6": 1.0
+      },
+      "access": [
+        {
+          "car": 3,
+          "type": "stairs-escalator",
+          "to": "改札・東急連絡（案内上便利）",
+          "flow": "both"
+        },
+        {
+          "car": 4,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "both"
+        },
+        {
+          "car": 5,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "both"
+        },
+        {
+          "car": 6,
+          "type": "escalator",
+          "to": "改札",
+          "flow": "both"
+        }
+      ],
+      "why": "長津田: 朝は田園都市線乗換が多く、3号車（階段・ES）と6号車（ES）、4〜5号車（EV）に集中しやすい。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/nagatsuta-jryokohama-tokyudenentoshihome-info/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）。上りは3号車が改札・東急に便利と案内。"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://www.jreast.co.jp/company/data/passenger/",
+          "note": "56,211人（公式2024年度）"
+        }
+      ],
+      "uniformWalk": 0.2
+    },
+    {
+      "id": "tookaichiba",
+      "name": "十日市場",
+      "dailyBoardings": 18739,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 7,
+      "morningBoardIndex": 4,
+      "volumeNote": "乗換なし。朝の上り降車は出口中心で少なめ（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札（出口）"
+      ],
+      "transferCars": {
+        "4": 1,
+        "6": 1
+      },
+      "exitCars": {
+        "4": 1.0,
+        "6": 1.1
+      },
+      "access": [
+        {
+          "car": 4,
+          "type": "stairs",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 6,
+          "type": "escalator-elevator",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "十日市場: 乗換なし。4号車の階段、6号車のES・EVが改札に近い。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/3/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "18,739人（二次）"
+        }
+      ],
+      "uniformWalk": 0.12
+    },
+    {
+      "id": "nakayama",
+      "name": "中山",
+      "dailyBoardings": 38199,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 20,
+      "morningBoardIndex": 10,
+      "volumeNote": "グリーンライン乗換あり。上りホームでは1号車が地下鉄連絡、5・7号車が出口改札。朝は乗換と出口が分かれる（推定）。 出口側の7号車への寄りは中程度に抑えている（推定）。",
+      "transferShare": 0.45,
+      "exitShare": 0.55,
+      "transferTargets": [
+        "横浜市営グリーンライン（日吉方面）"
+      ],
+      "exitTargets": [
+        "北口・南口（出口改札）"
+      ],
+      "transferCars": {
+        "1": 1.5
+      },
+      "exitCars": {
+        "5": 1.0,
+        "7": 1.2
+      },
+      "access": [
+        {
+          "car": 1,
+          "type": "stairs-escalator",
+          "to": "地下鉄連絡改札（グリーンライン）",
+          "flow": "transfer"
+        },
+        {
+          "car": 5,
+          "type": "elevator",
+          "to": "出口改札（北口・南口）",
+          "flow": "exit"
+        },
+        {
+          "car": 7,
+          "type": "escalator",
+          "to": "出口改札（北口・南口）",
+          "flow": "exit"
+        }
+      ],
+      "why": "中山: グリーンライン乗換は1号車側、出口は5・7号車側に分かれる。朝は両方あるが、出口の方がやや多いと推定。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/3/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）。上り2番線。"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "38,199人（二次）"
+        }
+      ],
+      "uniformWalk": 0.16
+    },
+    {
+      "id": "kamoi",
+      "name": "鴨居",
+      "dailyBoardings": 34408,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 14,
+      "morningBoardIndex": 6,
+      "volumeNote": "乗換なしだが利用は多め。朝の上りは出口降車（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札（出口）"
+      ],
+      "transferCars": {
+        "2": 1,
+        "4": 1,
+        "5": 1
+      },
+      "exitCars": {
+        "2": 1.0,
+        "4": 0.9,
+        "5": 1.1
+      },
+      "access": [
+        {
+          "car": 2,
+          "type": "stairs",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "stairs-escalator",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "鴨居: 乗換なし。2・5号車の階段・ES、4号車のEVが改札に近い。朝は出口利用が中心（推定）。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/3/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "34,408人（二次）"
+        }
+      ],
+      "uniformWalk": 0.14
+    },
+    {
+      "id": "kozukue",
+      "name": "小机",
+      "dailyBoardings": 9253,
+      "dailyBoardingsSource": "JR東日本発表を報じた新横浜新聞／二次まとめ",
+      "morningAlightIndex": 6,
+      "morningBoardIndex": 3,
+      "volumeNote": "乗換なしの小型駅。最混雑区間（小机→新横浜）の手前。朝の上り降車は少なめ（推定）。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札（出口）"
+      ],
+      "transferCars": {
+        "3": 1,
+        "4": 1,
+        "5": 1
+      },
+      "exitCars": {
+        "3": 0.8,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "access": [
+        {
+          "car": 3,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "stairs",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "escalator",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "小机: 乗換なし。4号車の階段、5号車のES、3号車のEVが改札に近い。この先が最混雑区間。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/3/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://shin-yoko.net/2025/09/29/yokohama_line_2025-5/",
+          "note": "9,253人"
+        }
+      ],
+      "uniformWalk": 0.12
+    },
+    {
+      "id": "shinyokohama",
+      "name": "新横浜",
+      "dailyBoardings": 49813,
+      "dailyBoardingsSource": "JR東日本 各駅の乗車人員 2024年度",
+      "morningAlightIndex": 78,
+      "morningBoardIndex": 16,
+      "volumeNote": "新幹線・ブルーライン・相鉄/東急新横浜線乗換と、オフィス街への出口。最混雑は小机→新横浜なので、ここで降りる量が大きいと推定。横浜線ホームの階段はいずれも改札階へ。乗換も出口も同じ2・4・5号車付近に集まる（乗換先別の号車差は未確認のため同一視）。",
+      "transferShare": 0.55,
+      "exitShare": 0.45,
+      "transferTargets": [
+        "東海道新幹線",
+        "横浜市営ブルーライン",
+        "相鉄・東急新横浜線"
+      ],
+      "exitTargets": [
+        "北改札・篠原口など地上出口"
+      ],
+      "transferCars": {
+        "2": 1.0,
+        "4": 1.2,
+        "5": 1.2
+      },
+      "exitCars": {
+        "2": 1.0,
+        "4": 1.1,
+        "5": 1.1
+      },
+      "access": [
+        {
+          "car": 2,
+          "type": "stairs-escalator",
+          "to": "改札階（乗換・出口）",
+          "flow": "both"
+        },
+        {
+          "car": 4,
+          "type": "stairs-escalator",
+          "to": "改札階（乗換・出口）",
+          "flow": "both"
+        },
+        {
+          "car": 5,
+          "type": "stairs-escalator-elevator",
+          "to": "改札階（乗換・出口）",
+          "flow": "both"
+        }
+      ],
+      "why": "新横浜: 新幹線・市営地下鉄・相鉄東急への乗換と出口が重なる。2号車と4〜5号車の階段・ES・EVに集中。",
+      "sources": [
+        {
+          "label": "設備（横浜線）",
+          "url": "https://wadattsu261.com/content/jh-yokohama-negishiall-info/3/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗換経路",
+          "url": "https://eki-kara-access.yokohama/shinyokohama-eki-norikae/",
+          "note": "横浜線ホームは別棟。改札階経由で新幹線・地下鉄・相鉄東急へ。"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://www.jreast.co.jp/company/data/passenger/",
+          "note": "49,813人（公式2024年度）"
+        },
+        {
+          "label": "混雑率",
+          "url": "https://www.mlit.go.jp/report/press/tetsudo04_hh_000139.html",
+          "note": "最混雑は小机→新横浜。数値140%は資料3の二次引用で未直接確認。"
+        }
+      ],
+      "uniformWalk": 0.3
+    },
+    {
+      "id": "kikuna",
+      "name": "菊名",
+      "dailyBoardings": 36248,
+      "dailyBoardingsSource": "JR東日本発表を報じた新横浜新聞",
+      "morningAlightIndex": 36,
+      "morningBoardIndex": 10,
+      "volumeNote": "東急東横線乗換。朝の上りは東横線（渋谷または横浜方面）への乗換が厚いと推定。",
+      "transferShare": 0.7,
+      "exitShare": 0.3,
+      "transferTargets": [
+        "東急東横線"
+      ],
+      "exitTargets": [
+        "改札（出口）"
+      ],
+      "transferCars": {
+        "1": 0.6,
+        "3": 1.4,
+        "4": 1.1
+      },
+      "exitCars": {
+        "1": 0.7,
+        "3": 1.2,
+        "4": 1.0
+      },
+      "access": [
+        {
+          "car": 1,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "both"
+        },
+        {
+          "car": 3,
+          "type": "stairs",
+          "to": "改札・東急東横線（案内上便利）",
+          "flow": "both"
+        },
+        {
+          "car": 4,
+          "type": "escalator",
+          "to": "改札",
+          "flow": "both"
+        }
+      ],
+      "why": "菊名: 東急東横線乗換が多く、改札・東急に近い3号車の階段と4号車のESに集中しやすい。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/kikuna-yokohamahome-info/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://shin-yoko.net/2025/09/29/yokohama_line_2025-5/",
+          "note": "36,248人"
+        }
+      ],
+      "uniformWalk": 0.18
+    },
+    {
+      "id": "oguchi",
+      "name": "大口",
+      "dailyBoardings": 18691,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 8,
+      "morningBoardIndex": 3,
+      "volumeNote": "乗換なし。朝の上り降車は出口中心で少なめ（推定）。上りは1番線。",
+      "transferShare": 0.0,
+      "exitShare": 1.0,
+      "transferTargets": [],
+      "exitTargets": [
+        "改札1か所（出口）"
+      ],
+      "transferCars": {
+        "3": 1,
+        "4": 1
+      },
+      "exitCars": {
+        "3": 0.9,
+        "4": 1.1
+      },
+      "access": [
+        {
+          "car": 3,
+          "type": "elevator",
+          "to": "改札",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "stairs",
+          "to": "改札",
+          "flow": "exit"
+        }
+      ],
+      "why": "大口: 乗換なし。4号車の階段、3号車のEVが改札に近い。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/oguchi-yokohamahome-info/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "18,691人（二次）"
+        }
+      ],
+      "uniformWalk": 0.12
+    },
+    {
+      "id": "higashikanagawa",
+      "name": "東神奈川",
+      "dailyBoardings": 34547,
+      "dailyBoardingsSource": "JR東日本発表をまとめた横浜線ファンサイト（二次、2024年度）",
+      "morningAlightIndex": 48,
+      "morningBoardIndex": 0,
+      "volumeNote": "京浜東北線乗換が主目的。8:14は終点ですべて降車。8:20は大船へ直通するため、川崎方面はここで降りる。乗換専用階段は7号車（3・4番線＝北行4番線へ）。改札・出口は3〜6号車側。",
+      "transferShare": 0.8,
+      "exitShare": 0.2,
+      "transferTargets": [
+        "京浜東北線 北行（川崎・東京方面）",
+        "京浜東北線 南行（横浜・大船方面）"
+      ],
+      "exitTargets": [
+        "東口・西口（改札階段・ES・EV）"
+      ],
+      "transferCars": {
+        "7": 1.6,
+        "6": 0.5,
+        "8": 0.4
+      },
+      "exitCars": {
+        "3": 1.0,
+        "4": 1.0,
+        "5": 0.9,
+        "6": 1.0
+      },
+      "access": [
+        {
+          "car": 3,
+          "type": "stairs",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 4,
+          "type": "stairs",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 5,
+          "type": "elevator",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 6,
+          "type": "escalator",
+          "to": "改札（出口）",
+          "flow": "exit"
+        },
+        {
+          "car": 7,
+          "type": "stairs",
+          "to": "乗換専用階段（3・4番線＝京浜東北北行）",
+          "flow": "transfer"
+        }
+      ],
+      "why": "東神奈川: 京浜東北線乗換は7号車の専用階段が最短。出口・改札は3〜4号車の階段、5号車EV、6号車ES。",
+      "sources": [
+        {
+          "label": "設備",
+          "url": "https://wadattsu261.com/content/higashikanagawa-keihin-yokohamahome-info/",
+          "note": "わだっつ（上りホームの停車位置、2025–2026更新）"
+        },
+        {
+          "label": "乗車人員",
+          "url": "https://hamasen.main.jp/05/passenger/index-2.html",
+          "note": "34,547人（二次）"
+        },
+        {
+          "label": "駅構造",
+          "url": "https://ja.wikipedia.org/wiki/東神奈川駅",
+          "note": "北側に乗換専用階段。"
+        }
+      ],
+      "uniformWalk": 0.15
+    }
+  ],
+  "fieldObservations": [
+    {
+      "date": "2026-11-17",
+      "train": "8:20 普通 大船行",
+      "car": 4,
+      "position": "2〜3番ドア付近・開かない側の座席",
+      "result": {
+        "町田": "空席0",
+        "新横浜": "空席0（東神奈川まで立ち）"
+      },
+      "modelBefore": {
+        "町田": 0.59,
+        "新横浜後": 0.74
+      },
+      "action": "立ち客の競争（階段に近い号車ほど乗る人も多い）を導入。COMPETITION_ALPHA=3。4号車は町田27%・新横浜後34%に。1日分の観測なので今後の実測で再調整。"
+    },
+    {
+      "date": "2026-11-19",
+      "train": "7:10 普通 磯子行（712K）",
+      "car": 6,
+      "position": "2〜3番ドア付近",
+      "positionCode": "6-2",
+      "result": {
+        "相模原": "いつものピーク便より明らかに空いていた",
+        "町田": "ドア付近の降車は1名のみ。乗車は多く、着席できず",
+        "新横浜": "空席なし",
+        "着席": "京浜東北線・東京方面に乗り継いだあと、有楽町で着席"
+      },
+      "note": "早い便は町田・新横浜での降車がピーク（8:14–8:28）より少ない、という方向の観測。1日分。モデルでは降車の時刻係数（7:10で約0.5）として反映し、ピークの50%校正は変えていない。",
+      "action": "alightTimeFactor を導入。ピーク帯（8:00–8:40）=1、7:00以前=0.4、7:10≈0.5。乗車指数は据え置き（町田で乗る人は多かったため）。"
+    },
+    {
+      "date": "2026-11-26",
+      "train": "8:20 普通 大船行（800K）",
+      "car": 7,
+      "position": "2〜3番ドアの間・左側・前から5番目の座席の前",
+      "positionCode": "7-2-l-5",
+      "result": {
+        "町田": "6番席が空き、左隣に立っていた人も降車。着席。この座席の島で空いたのはこの1席だけ",
+        "鴨居": "端の7番席（記録者の右側）が空いた",
+        "新横浜": "降車はあったが、空席は確認できず"
+      },
+      "note": "ピーク帯のいつもの7号車で、町田着席。校正50%と整合する1件。"
+    },
+    {
+      "date": "2026-11-27",
+      "train": "8:28 普通 東神奈川行（802K）",
+      "car": 7,
+      "position": "2〜3番ドアの間・右側・前から2番目の座席の前",
+      "positionCode": "7-2-r-2",
+      "result": {
+        "古淵": "4番席が空いたが着席できず",
+        "町田": "4番席が空いたが着席できず",
+        "新横浜": "3番と4番が空き、3番に着席"
+      },
+      "note": "ピーク帯の7号車で町田は着席できず、新横浜で着席。11/26と合わせ町田は2日中1日。50%校正は据え置き。ユーザーからは「新横浜で座れてもうれしさは小さい」とのコメントがあり、v4から町田を主指標にした。"
+    }
+  ]
+}

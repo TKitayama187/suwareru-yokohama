@@ -1,0 +1,16 @@
+{
+  "name": "座れっぱなし（横浜線・試作）",
+  "short_name": "座れっぱなし",
+  "description": "相模原から東神奈川・川崎への朝の通勤向け、号車の座りやすさ予報（試作）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f1ea",
+  "theme_color": "#1a7a4c",
+  "lang": "ja",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
