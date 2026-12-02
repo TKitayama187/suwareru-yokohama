@@ -4,13 +4,14 @@
  *
  * v4: 主指標は「町田で座れる見込み」。新横浜のあとは参考値。
  * 早い便は降車の時刻係数で町田などの降りやすさを下げる（11/19の観測に基づくヒューリスティック）。
+ * v5: 駅ごとの見通しに「立ち客の多さ」を表示。校正値は据え置き（12/2の4号車記録は方向を支持）。
  */
 export const USUAL_CAR = 7;
 export const TRANSFER_CAR_YOKOHAMA = 7;
 export const TRANSFER_CAR_KEIHIN = 9;
 
 /** 停車駅（相模原→東神奈川）。時刻は列車ごとに上書きする。 */
-const STOP_NAMES = [
+export const STOP_NAMES = [
   "相模原", "矢部", "淵野辺", "古淵", "町田", "成瀬", "長津田", "十日市場",
   "中山", "鴨居", "小机", "新横浜", "菊名", "大口", "東神奈川"
 ];
@@ -338,18 +339,30 @@ export function carJourney(trainId, car) {
   const factor = alightTimeFactor(train.depSagamihara);
   const sim = simulate(car, k1, k2, factor);
   const timeOf = Object.fromEntries(train.stops);
+  const soFar = [];
   return sim.map((row) => {
     const st = stationByName(row.name);
+    soFar.push(st);
     let source = "estimate";
     if (car === USUAL_CAR && row.name === "町田" && factor === 1) source = "user";
     if (car === USUAL_CAR && row.name === "新横浜" && factor === 1) source = "user-direction";
-    const pt = point(st, timeOf[row.name], row.p, row.rawGain, source, car);
+    const pt = point(st, timeOf[row.name], row.p, row.rawGain, source, car, soFar);
     pt.alightFactor = factor;
     return pt;
   });
 }
 
-function point(st, time, p, gain, source, car) {
+export function crowdAtStation(stationName) {
+  const soFar = [];
+  for (const st of CONFIG.stations) {
+    soFar.push(st);
+    if (st.name === stationName) break;
+  }
+  return [1, 2, 3, 4, 5, 6, 7, 8].map((c) => crowdRelative(soFar, c));
+}
+
+function point(st, time, p, gain, source, car, soFar = [st]) {
+  const crowd = [1, 2, 3, 4, 5, 6, 7, 8].map((c) => crowdRelative(soFar, c));
   return {
     name: st.name,
     time,
@@ -365,8 +378,10 @@ function point(st, time, p, gain, source, car) {
     exitTargets: st.exitTargets || [],
     topCars: topAlightCars(st, 4),
     shares: [1, 2, 3, 4, 5, 6, 7, 8].map((c) => alightShare(st, c)),
+    crowd,
     access: st.access,
-    isFocusCarHot: alightShare(st, car) >= 0.14
+    isFocusCarHot: alightShare(st, car) >= 0.14,
+    isFocusCarCrowded: crowd[car - 1] >= 1.12
   };
 }
 

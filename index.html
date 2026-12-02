@@ -12,13 +12,17 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="stylesheet" href="./css/styles.css">
+  <link rel="stylesheet" href="./css/styles.css?v=5">
 </head>
 <body>
   <div class="wrap">
+    <div id="update-banner" class="update-banner" hidden>
+      <span id="update-banner-text">新しい版があります</span>
+      <button type="button" id="btn-update-app">更新する</button>
+    </div>
     <header class="site-header">
       <div>
-        <p class="kicker">PROTOTYPE · v4</p>
+        <p class="kicker">PROTOTYPE · v5</p>
         <h1>座れっぱなし</h1>
       </div>
       <p class="header-note">横浜線 · 平日朝<br>相模原 → 川崎</p>
@@ -61,9 +65,12 @@
 
     <section class="card" id="report-section">
       <h3>乗車の記録</h3>
-      <p class="fine">立ち位置と、どの駅で席が空いたかを、この端末の中だけに保存します。JSONを書き出して送ってもらえれば、予測の更新に使えます。</p>
+      <p class="fine">乗ったとき、席が空いたとき、座ったときを、その場で残します。タップした内容はこの端末の中にすぐ保存されるので、途中でアプリを閉じても消えません。サーバーには送りません。</p>
 
-      <form id="log-form" novalidate>
+      <div id="active-ride" hidden></div>
+
+      <div id="board-form">
+        <p class="log-label">乗車する</p>
         <div class="log-grid">
           <label for="log-date">日付
             <input type="date" id="log-date" required>
@@ -72,10 +79,8 @@
             <select id="log-train"></select>
           </label>
         </div>
-
         <p class="log-label">立ち位置 <span id="log-code" class="pos-code">7-2-l-5</span></p>
-        <p class="fine">書き方: 号車-ドア-左右-前から何番目（例 7-2-r-2）。ドアの2は2〜3番ドアの間です。左右は進行方向を向いての左・右です。</p>
-
+        <p class="fine">書き方: 号車-ドア-左右-前から何番目（例 4-2-r-2）。ドアの2は2〜3番ドアの間です。左右は進行方向を向いての左・右です。</p>
         <p class="log-sub">号車</p>
         <div class="choice-row" id="log-car" data-log="car"></div>
         <p class="log-sub">ドア（あいだ）</p>
@@ -83,32 +88,38 @@
         <p class="log-sub">左右（進行方向を向いて）</p>
         <div class="choice-row" id="log-side" data-log="side"></div>
         <p class="log-sub">目の前の座席（前から）</p>
-        <div class="choice-row" id="log-seat" data-log="seat"></div>
+        <div class="choice-row seat-row" id="log-seat" data-log="seat"></div>
+        <button type="button" class="btn btn-yes btn-block" id="btn-start-ride">乗車を記録</button>
+      </div>
 
-        <p class="log-label">席が空いた駅</p>
-        <p class="fine">空いた駅をタップし、分かれば座席の番号も書いてください。空かなかった駅はタップしなくて大丈夫です。</p>
-        <div id="log-freed" class="chip-list"></div>
-        <div id="log-freed-details" class="freed-details"></div>
-
-        <p class="log-label">座れましたか</p>
-        <div class="choice-row" id="log-seated" data-log="seated">
-          <button type="button" class="choice" data-value="yes">座れた</button>
-          <button type="button" class="choice" data-value="no">座れなかった</button>
+      <div id="event-composer" class="composer" hidden>
+        <div id="edit-bar" class="edit-bar" hidden>
+          <span id="edit-bar-text">この出来事を修正</span>
+          <button type="button" class="btn-lite" id="btn-edit-cancel">やめる</button>
         </div>
-        <label for="log-seated-at" id="log-seated-at-wrap" hidden>座れた駅
-          <select id="log-seated-at"></select>
+        <p class="log-label">今の駅</p>
+        <p class="fine">次の駅を自動で選んでいます。違ったら駅名をタップしてください。</p>
+        <div id="log-stations" class="chip-list stations"></div>
+        <p class="log-label" id="seat-row-label">空いた座席（複数可）</p>
+        <div id="log-seats" class="seat-row" role="group" aria-label="座席番号1から7"></div>
+        <label class="composer-note" for="log-note">メモ（任意）
+          <input type="text" id="log-note" maxlength="200" placeholder="例: この列はここしか空かなかった">
         </label>
-        <label for="log-seated-seat" id="log-seated-seat-wrap" hidden>座れた座席番号（任意）
-          <input type="text" id="log-seated-seat" inputmode="numeric" maxlength="4" placeholder="例: 6">
-        </label>
-        <label for="log-note">メモ（任意）
-          <input type="text" id="log-note" maxlength="200" placeholder="例: この座席の島はここしか空かなかった">
-        </label>
-        <button type="submit" class="btn btn-yes btn-block">記録する</button>
-      </form>
+        <div id="sit-pick" class="sit-pick" hidden>
+          <p>どの席に座りましたか？</p>
+          <div id="sit-pick-seats" class="seat-row"></div>
+        </div>
+        <div class="event-actions">
+          <button type="button" class="btn btn-freed" id="btn-freed">空いた（座れず）</button>
+          <button type="button" class="btn btn-sit" id="btn-seated">ここに座った</button>
+        </div>
+        <button type="button" class="btn-close-ride" id="btn-close-ride">降車 / 終了</button>
+      </div>
 
-      <div id="reports-view"></div>
+      <div id="ride-timeline"></div>
+      <div id="rides-view"></div>
       <div class="log-io">
+        <button type="button" class="btn btn-sub" id="btn-share">共有</button>
         <button type="button" class="btn btn-sub" id="btn-export">JSONを保存</button>
         <button type="button" class="btn btn-sub" id="btn-copy">JSONをコピー</button>
         <button type="button" class="btn btn-sub" id="btn-import">取り込む</button>
@@ -116,7 +127,7 @@
       </div>
       <div id="import-box" class="import-box" hidden>
         <label for="import-paste">JSONを貼り付けて取り込む</label>
-        <textarea id="import-paste" rows="5" placeholder='{"app":"suwareru-yokohama","logs":[...]}'></textarea>
+        <textarea id="import-paste" rows="5" placeholder='{"app":"suwareru-yokohama","rides":[...]}'></textarea>
         <button type="button" class="btn btn-sub" id="btn-import-apply">貼り付けを取り込む</button>
       </div>
       <button type="button" class="btn-lite" id="btn-clear">記録をすべて消す</button>
@@ -129,9 +140,11 @@
       <details open>
         <summary>いまの主指標（町田で座れるか）</summary>
         <ul>
-          <li>v4から、号車のおすすめと「座る」の順位は<strong>町田で座れる見込み</strong>を基準にしています。</li>
+          <li>v4から、号車のおすすめと「座る」の順位は<strong>町田で座れる見込み</strong>を基準にしています。v5でも同じです。</li>
           <li>新横浜のあとの数字は参考（おまけ）です。東神奈川までは2駅しかないためです。</li>
           <li>いつもの乗車位置は、横浜線の<strong>後ろから2両目</strong>。8両編成の上りでは<strong>7号車</strong>です。東神奈川の乗換専用階段に近い、という理由です。</li>
+          <li>駅ごとの図には、降りる人の集まりやすさに加えて<strong>立ち客の多さ</strong>も並べています。3〜5号車は階段に近く降りる人は多い一方、立ち客も多く席の取り合いになりやすい、というのが、町田の見込みが7号車より低くなる理由です。</li>
+          <li>v5の記録は、乗車・空席・着席をそれぞれその場で保存します。途中の入力も端末内に残します。</li>
           <li>ピークの電車（8:14・8:20・8:28）では、いつもの号車の町田を約50%に校正しています（2回に1回、という体感）。11/26は町田で座れ、11/27は町田では座れず、この2日も50%と矛盾しません。</li>
         </ul>
       </details>
@@ -143,6 +156,7 @@
           <li>11/19 7:10・6号車（2〜3番ドア付近）: 相模原はいつものピーク便より空いていた。町田はドア付近の降車が1名だけで乗る人は多く、新横浜も空かず。有楽町で着席。早い便は降りる人が少ない、という方向の観測です。</li>
           <li>11/26 8:20・7-2-l-5: 町田で6番席が空いて着席（その座席の島ではその1席だけ）。鴨居で端の7番が空き、新横浜では降車はあったが空席は確認できず。</li>
           <li>11/27 8:28・7-2-r-2: 古淵と町田で4番席が空いたが座れず。新横浜で3番と4番が空き、3番に着席。</li>
+          <li>12/2 8:20・4-2-r-2: 町田ではその列に空席なし。成瀬で2番、小机で1番と7番、新横浜で1番が空き、新横浜で着席（記録上の座席は2番。どの席に座ったかは未確認）。11/17と合わせて、4号車は町田では座りにくい、という見立てを支持。校正値は変えていません。</li>
         </ul>
       </details>
 
@@ -189,11 +203,11 @@
     </section>
 
     <footer class="site-footer">
-      <p>試作 · 着席保証なし · v4 · <span id="year"></span></p>
+      <p>試作 · 着席保証なし · v5 · <span id="year"></span></p>
     </footer>
   </div>
 
   <div id="toast" class="toast" hidden role="status"></div>
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=5"></script>
 </body>
 </html>

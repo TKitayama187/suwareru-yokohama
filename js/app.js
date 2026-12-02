@@ -5,7 +5,7 @@ import {
   TRANSFER_CAR_YOKOHAMA,
   TRANSFER_CAR_KEIHIN,
   KEIHIN,
-  LOG_STATIONS,
+  STOP_NAMES,
   allCars,
   recommend,
   pct,
@@ -14,12 +14,35 @@ import {
   isKnownTrainId,
   trainTimeFactor,
   positionCode
-} from "./model.js";
+} from "./model.js?v=5";
+import {
+  loadRides,
+  startRide,
+  addEvent,
+  updateEvent,
+  deleteEvent,
+  closeRide,
+  deleteRide,
+  clearAllLogs,
+  getActiveRide,
+  loadDraft,
+  saveDraft,
+  clearDraft,
+  loadBoardDraft,
+  saveBoardDraft,
+  clearBoardDraft,
+  suggestStation,
+  tokyoMinutes,
+  formatEventLine,
+  formatRideSummary,
+  shareText,
+  exportPayload,
+  importPayload,
+  seatsLabel
+} from "./log.js?v=5";
 
 await initModel();
 
-const LOG_KEY = "suwareru-yokohama-logs-v4";
-const REPORT_KEY = "suwareru-yokohama-reports-v1";
 const PREF_KEY = "suwareru-yokohama-prefs-v1";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -38,41 +61,6 @@ function savePrefs(p) {
 
 function todayTokyo() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
-}
-
-function loadLogs() {
-  try {
-    const cur = JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
-    if (Array.isArray(cur) && cur.length) return cur;
-  } catch {
-    /* fall through to migrate */
-  }
-  try {
-    const old = JSON.parse(localStorage.getItem(REPORT_KEY) || "[]");
-    if (!Array.isArray(old) || !old.length) return [];
-    const migrated = old.map((r, i) => ({
-      id: `migrated-${r.ts || i}`,
-      date: r.ts ? new Date(r.ts).toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" }) : "",
-      trainId: r.trainId || "",
-      trainLabel: r.trainLabel || "",
-      position: r.car ? { car: r.car, door: null, side: "", seat: null, code: `${r.car}` } : null,
-      freed: r.station ? [{ station: r.station, seats: "", note: "" }] : [],
-      seated: r.result === "seated",
-      seatedAt: r.station || "",
-      seatedSeat: "",
-      note: "以前の簡易記録から移行",
-      ts: r.ts || new Date().toISOString(),
-      migrated: true
-    }));
-    localStorage.setItem(LOG_KEY, JSON.stringify(migrated));
-    return migrated;
-  } catch {
-    return [];
-  }
-}
-
-function saveLogs(logs) {
-  localStorage.setItem(LOG_KEY, JSON.stringify(logs));
 }
 
 function stateFromUrl() {
@@ -96,9 +84,15 @@ const logState = {
   car: 7,
   door: 2,
   side: "l",
-  seat: 5,
-  seated: "",
-  freed: {}
+  seat: 5
+};
+
+const composer = {
+  station: "町田",
+  seats: [],
+  note: "",
+  editEventId: null,
+  sitPick: false
 };
 
 function current() {
@@ -156,8 +150,7 @@ function render() {
     .join("");
   $("#journey").innerHTML = renderJourney(focus, usual, best, factor);
   $("#keihin").innerHTML = renderKeihin(train, best, usual);
-  $("#reports-view").innerHTML = renderLogs();
-  syncLogTrainOptions();
+  renderLogUI();
 
   if (state.shot) {
     document.body.dataset.shot = state.shot;
@@ -279,31 +272,46 @@ function flowLabel(s) {
   return `<span class="flow-pill is-xfer">乗換 約${t}%</span><span class="flow-pill is-exit">出口 約${e}%</span>`;
 }
 
-function alightBars(s, focusCar) {
-  const max = Math.max(...s.shares);
-  return `<div class="alight-row" aria-label="号車ごとの降車の集まりやすさ">
-    ${s.shares
+function miniBars(values, focusCar, kind) {
+  const list = values && values.length ? values : [0, 0, 0, 0, 0, 0, 0, 0];
+  const max = Math.max(...list, 0.0001);
+  const base = kind === "crowd" ? "abar cbar" : "abar";
+  const label = kind === "crowd" ? "号車ごとの立ち客の多さ" : "号車ごとの降車の集まりやすさ";
+  return `<div class="alight-row" aria-label="${label}">
+    ${list
       .map((v, i) => {
         const car = i + 1;
         const h = Math.max(4, Math.round((v / max) * 22));
-        const cls = [
-          "abar",
-          car === focusCar ? "is-me" : "",
-          v >= max * 0.85 ? "is-hot" : ""
-        ].filter(Boolean).join(" ");
+        const hot = kind === "crowd" ? v >= 1.12 : v >= max * 0.85;
+        const cls = [base, car === focusCar ? "is-me" : "", hot ? "is-hot" : ""]
+          .filter(Boolean)
+          .join(" ");
         return `<span class="${cls}" style="height:${h}px" title="${car}号車"></span>`;
       })
       .join("")}
-  </div>
-  <p class="alight-cap">1 → 8　濃い棒ほど降りやすい（推定）</p>`;
+  </div>`;
+}
+
+function stationBars(s, focusCar) {
+  return `<div class="bar-block">
+    <p class="bar-label">降車の集まりやすさ（推定）</p>
+    ${miniBars(s.shares, focusCar, "alight")}
+    <p class="bar-label">立ち客の多さ（推定）</p>
+    ${miniBars(s.crowd, focusCar, "crowd")}
+    <p class="bar-note">1 → 8　上は降りる人、下は立ち客。両方高い号車（3〜5号車など）は、空いた席の取り合いになりやすい。</p>
+  </div>`;
 }
 
 function extraHint(s, focus, factor) {
-  if (s.name === "町田" && focus.car === USUAL_CAR) {
-    if (factor < 0.95) {
-      return `<p class="j-hint">ピーク便ではだいたい2回に1回、として校正しています。この便は早い時間の目安として、降りる人を少なめに見ています（11/19の観測）。</p>`;
+  if (s.name === "町田") {
+    const why35 = `<p class="j-hint">下の棒は立ち客の多さです。3〜5号車は階段に近く降りる人は多い一方、立ち客も多く席の取り合いになりやすい、という見立てです（11/17・12/2の4号車）。</p>`;
+    if (focus.car === USUAL_CAR) {
+      if (factor < 0.95) {
+        return `${why35}<p class="j-hint">ピーク便ではだいたい2回に1回、として校正しています。この便は早い時間の目安として、降りる人を少なめに見ています（11/19の観測）。</p>`;
+      }
+      return `${why35}<p class="j-hint">ここで座るのがだいたい2回に1回、としていつもの号車を校正しています。7号車は中央改札の階段側です。</p>`;
     }
-    return `<p class="j-hint">ここで座るのがだいたい2回に1回、としていつもの号車を校正しています。7号車は中央改札の階段側です。</p>`;
+    return why35;
   }
   if (s.name === "新横浜") {
     return `<p class="j-hint">参考値です。列車全体では降車が多い、という体感と整合します。階段は2・4・5号車寄りのため、7号車の上積みは限定的（推定）です。</p>`;
@@ -342,8 +350,9 @@ function renderJourney(focus, usual, best, factor) {
             </p>
             <p class="j-why">${s.why}</p>
             <div class="j-flow">${flowLabel(s)}</div>
-            ${alightBars(s, focus.car)}
+            ${stationBars(s, focus.car)}
             ${s.isFocusCarHot ? `<p class="j-hot">${focus.car}号車はこの駅の降車が集まりやすい側です。</p>` : ""}
+            ${s.isFocusCarCrowded ? `<p class="j-hot">${focus.car}号車は、この駅までの立ち客が多めです。</p>` : ""}
             ${extraHint(s, focus, factor)}
           </div>
         </li>`;
@@ -352,7 +361,7 @@ function renderJourney(focus, usual, best, factor) {
   return `
     <header class="section-h">
       <h3>${focus.car}号車の見通し</h3>
-      <p>数字は「その駅を出発する時点で、すでに座れている見込み」です。主に見たいのは町田です。棒グラフは、その駅で降りる人が集まりやすい号車（推定）です。</p>
+      <p>数字は「その駅を出発する時点で、すでに座れている見込み」です。主に見たいのは町田です。棒グラフは、降りる人の集まりやすさと、立ち客の多さ（推定）です。</p>
     </header>
     <ol class="timeline">${rows}</ol>
   `;
@@ -391,18 +400,6 @@ function renderKeihin(train, best, usual) {
   `;
 }
 
-function formatLogLine(r) {
-  const pos = r.position?.code || (r.position?.car ? `${r.position.car}号車` : "立ち位置なし");
-  const seated = r.seated === true
-    ? `座れた${r.seatedAt ? "（" + r.seatedAt + (r.seatedSeat ? " " + r.seatedSeat + "番" : "") + "）" : ""}`
-    : r.seated === false
-      ? "座れなかった"
-      : "着席不明";
-  const freed = (r.freed || [])
-    .map((f) => f.station + (f.seats ? "(" + f.seats + ")" : ""))
-    .join("、");
-  return `${r.date || ""} · ${r.trainLabel || r.trainId || ""} · ${pos} · <strong>${seated}</strong>${freed ? " · 空き: " + freed : ""}${r.note ? " · " + escapeHtml(r.note) : ""}`;
-}
 
 function escapeHtml(s) {
   return String(s)
@@ -410,14 +407,6 @@ function escapeHtml(s) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function renderLogs() {
-  const list = loadLogs().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.ts).localeCompare(String(a.ts)));
-  if (!list.length) return `<p class="muted">まだ記録はありません。結果はこの端末の中だけに保存します。</p>`;
-  return `<ul class="report-list">${list
-    .map((r) => `<li><div class="log-line">${formatLogLine(r)}</div><button type="button" class="btn-lite btn-del" data-del-log="${escapeHtml(r.id)}">削除</button></li>`)
-    .join("")}</ul>`;
 }
 
 function showToast(text) {
@@ -434,10 +423,62 @@ function doorLabel(d) {
   return { 1: "1–2番", 2: "2–3番", 3: "3–4番" }[d] || `${d}`;
 }
 
+function persistBoardDraft() {
+  const dateEl = $("#log-date");
+  const trainEl = $("#log-train");
+  if (!dateEl || !trainEl) return;
+  saveBoardDraft({
+    date: dateEl.value,
+    trainId: trainEl.value,
+    car: logState.car,
+    door: logState.door,
+    side: logState.side,
+    seat: logState.seat
+  });
+}
+
+function persistComposerDraft() {
+  const active = getActiveRide();
+  if (!active) return;
+  const noteEl = $("#log-note");
+  if (noteEl) composer.note = noteEl.value;
+  saveDraft({
+    rideId: active.id,
+    station: composer.station,
+    seats: composer.seats,
+    note: composer.note,
+    editEventId: composer.editEventId
+  });
+}
+
+function currentStops(trainId) {
+  return getTrain(trainId || state.trainId).stops || STOP_NAMES.map((n) => [n, ""]);
+}
+
+function restoreComposerFromDraft(ride) {
+  const draft = loadDraft();
+  if (draft && ride && draft.rideId === ride.id) {
+    composer.station = draft.station || suggestNext(ride);
+    composer.seats = Array.isArray(draft.seats) ? draft.seats.map(Number).filter((n) => n >= 1 && n <= 7) : [];
+    composer.note = draft.note || "";
+    composer.editEventId = draft.editEventId || null;
+    composer.sitPick = false;
+    return;
+  }
+  if (!composer.station || !ride) composer.station = ride ? suggestNext(ride) : "町田";
+  if (ride && !STOP_NAMES.includes(composer.station)) composer.station = suggestNext(ride);
+}
+
+function suggestNext(ride) {
+  return suggestStation(ride, currentStops(ride?.trainId), tokyoMinutes());
+}
+
 function updateLogCode() {
   const code = positionCode(logState.car, logState.door, logState.side, logState.seat);
-  $("#log-code").textContent = code || "—";
+  const el = $("#log-code");
+  if (el) el.textContent = code || "—";
   const setOn = (root, val) => {
+    if (!root) return;
     root.querySelectorAll(".choice").forEach((b) => {
       b.classList.toggle("is-on", String(b.dataset.value) === String(val));
     });
@@ -446,34 +487,17 @@ function updateLogCode() {
   setOn($("#log-door"), logState.door);
   setOn($("#log-side"), logState.side);
   setOn($("#log-seat"), logState.seat);
-  setOn($("#log-seated"), logState.seated);
-  const showSeat = logState.seated === "yes";
-  $("#log-seated-at-wrap").hidden = !showSeat;
-  $("#log-seated-seat-wrap").hidden = !showSeat;
+  persistBoardDraft();
 }
 
-function renderFreedDetails() {
-  const box = $("#log-freed-details");
-  const names = Object.keys(logState.freed);
-  $("#log-freed").querySelectorAll(".chip").forEach((ch) => {
-    ch.classList.toggle("is-on", names.includes(ch.dataset.station));
-  });
-  if (!names.length) {
-    box.innerHTML = "";
-    return;
-  }
-  box.innerHTML = names
-    .map((st) => {
-      const v = logState.freed[st] || "";
-      return `<label class="freed-seat">${escapeHtml(st)}で空いた座席（任意）
-        <input type="text" data-freed-seat="${escapeHtml(st)}" value="${escapeHtml(v)}" maxlength="20" placeholder="例: 6、端の7">
-      </label>`;
-    })
-    .join("");
-}
-
-function initLogForm() {
-  $("#log-date").value = todayTokyo();
+function initBoardForm() {
+  const draft = loadBoardDraft() || {};
+  if (draft.car) logState.car = Number(draft.car);
+  if (draft.door) logState.door = Number(draft.door);
+  if (draft.side) logState.side = draft.side;
+  if (draft.seat) logState.seat = Number(draft.seat);
+  const dateEl = $("#log-date");
+  dateEl.value = draft.date || todayTokyo();
   const cars = [1, 2, 3, 4, 5, 6, 7, 8]
     .map((n) => `<button type="button" class="choice" data-value="${n}">${n}</button>`)
     .join("");
@@ -487,19 +511,14 @@ function initLogForm() {
   $("#log-seat").innerHTML = [1, 2, 3, 4, 5, 6, 7]
     .map((n) => `<button type="button" class="choice" data-value="${n}">${n}</button>`)
     .join("");
-  $("#log-freed").innerHTML = LOG_STATIONS.map(
-    (st) => `<button type="button" class="chip" data-station="${st}">${st}</button>`
-  ).join("");
-  $("#log-seated-at").innerHTML = LOG_STATIONS.map((st) => `<option value="${st}">${st}</option>`).join("");
-  $("#log-seated-at").value = "町田";
-  syncLogTrainOptions(true);
+  syncLogTrainOptions(true, draft.trainId);
   updateLogCode();
-  renderFreedDetails();
 }
 
-function syncLogTrainOptions(forceDefault) {
+function syncLogTrainOptions(forceDefault, draftTrainId) {
   const sel = $("#log-train");
-  const prev = sel.value;
+  if (!sel) return;
+  const prev = draftTrainId || sel.value;
   const curId = state.trainId;
   const opts = TRAIN_ORDER.map((id) => {
     const t = TRAINS[id];
@@ -510,88 +529,366 @@ function syncLogTrainOptions(forceDefault) {
     opts.push(`<option value="${t.id}">${t.label}（目安）</option>`);
   }
   sel.innerHTML = opts.join("");
-  if (forceDefault || !prev) sel.value = TRAINS[curId] || String(curId).startsWith("t") ? curId : "814";
-  else if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  const valid = [...sel.options].some((o) => o.value === prev);
+  if (forceDefault && draftTrainId && valid) sel.value = draftTrainId;
+  else if (forceDefault || !prev) sel.value = TRAINS[curId] || String(curId).startsWith("t") ? curId : "814";
+  else if (valid) sel.value = prev;
   else sel.value = TRAINS[curId] ? curId : "814";
 }
 
-function exportPayload() {
-  return {
-    app: "suwareru-yokohama",
-    version: 4,
-    exportedAt: new Date().toISOString(),
-    logs: loadLogs()
-  };
+function renderSeatButtons(root, selected, { multi, prefix }) {
+  if (!root) return;
+  const sel = new Set((selected || []).map(Number));
+  root.innerHTML = [1, 2, 3, 4, 5, 6, 7]
+    .map((n) => `<button type="button" class="choice ${sel.has(n) ? "is-on" : ""}" data-${prefix}="${n}" aria-pressed="${sel.has(n)}">${n}</button>`)
+    .join("");
+  root.dataset.multi = multi ? "1" : "0";
 }
 
-function addLogFromForm() {
-  const date = $("#log-date").value;
-  if (!date) {
-    showToast("日付を入れてください");
+function renderComposer(ride) {
+  const box = $("#event-composer");
+  if (!ride) {
+    box.hidden = true;
     return;
   }
+  box.hidden = false;
+  box.classList.toggle("is-editing", Boolean(composer.editEventId));
+  const editBar = $("#edit-bar");
+  editBar.hidden = !composer.editEventId;
+  $("#edit-bar-text").textContent = composer.editEventId ? "この出来事を修正" : "この出来事を修正";
+
+  const suggested = suggestNext(ride);
+  if (!composer.station) composer.station = suggested;
+  $("#log-stations").innerHTML = STOP_NAMES.map((st) => {
+    const on = st === composer.station ? "is-on" : "";
+    const next = st === suggested && st !== composer.station ? "is-next" : st === suggested ? "is-next" : "";
+    return `<button type="button" class="chip ${on} ${next}" data-station="${st}">${st}</button>`;
+  }).join("");
+
+  const editing = composer.editEventId && ride.events.find((e) => e.id === composer.editEventId);
+  const seatedEdit = editing && editing.type === "seated";
+  $("#seat-row-label").textContent = seatedEdit ? "座った座席（1つ）" : "空いた座席（複数可）";
+  const selected = seatedEdit && editing.seat ? [editing.seat] : composer.seats;
+  renderSeatButtons($("#log-seats"), selected, { multi: !seatedEdit, prefix: "seat" });
+
+  const noteEl = $("#log-note");
+  if (document.activeElement !== noteEl) noteEl.value = composer.note || "";
+
+  $("#sit-pick").hidden = !composer.sitPick;
+  if (composer.sitPick) {
+    renderSeatButtons($("#sit-pick-seats"), [], { multi: false, prefix: "sit" });
+  }
+
+  const freedBtn = $("#btn-freed");
+  const sitBtn = $("#btn-seated");
+  if (composer.editEventId) {
+    freedBtn.textContent = "空いたとして保存";
+    sitBtn.textContent = "着席として保存";
+  } else {
+    freedBtn.textContent = "空いた（座れず）";
+    sitBtn.textContent = "ここに座った";
+  }
+}
+
+function renderActiveBanner(ride) {
+  const box = $("#active-ride");
+  const board = $("#board-form");
+  if (!ride) {
+    box.hidden = true;
+    box.innerHTML = "";
+    board.hidden = false;
+    return;
+  }
+  box.hidden = false;
+  board.hidden = true;
+  const pos = ride.position?.code || "立ち位置なし";
+  box.innerHTML = `
+    <div class="ride-banner">
+      <p class="ride-status">記録中</p>
+      <p class="ride-title">${escapeHtml(ride.date || "")} ${escapeHtml(ride.trainLabel || ride.trainId || "")} · <span class="pos-code">${escapeHtml(pos)}</span></p>
+      <p class="ride-sub">席が空いた駅と、座った駅をその場で残してください。タップですぐ保存されます。</p>
+      <button type="button" class="btn-lite" id="btn-show-board">別の乗車を始める</button>
+    </div>`;
+}
+
+function renderTimeline(ride) {
+  const box = $("#ride-timeline");
+  if (!ride) {
+    box.innerHTML = "";
+    return;
+  }
+  const events = ride.events || [];
+  if (!events.length) {
+    box.innerHTML = `<p class="muted">まだ出来事はありません。</p>`;
+    return;
+  }
+  box.innerHTML = `<ol class="event-list">${events
+    .map((ev) => {
+      const note = ev.note ? `<div class="ev-note">${escapeHtml(ev.note)}</div>` : "";
+      const canEdit = ev.type === "freed" || ev.type === "seated" || ev.type === "board";
+      return `<li data-event-id="${escapeHtml(ev.id)}">
+        <div>
+          <div class="ev-line">${escapeHtml(formatEventLine(ev))}</div>
+          ${note}
+        </div>
+        <div class="ev-actions">
+          ${canEdit ? `<button type="button" class="btn-lite" data-edit-ev="${escapeHtml(ev.id)}">修正</button>` : ""}
+          <button type="button" class="btn-lite btn-del" data-del-ev="${escapeHtml(ev.id)}">削除</button>
+        </div>
+      </li>`;
+    })
+    .join("")}</ol>`;
+}
+
+function renderPastRides() {
+  const box = $("#rides-view");
+  const active = getActiveRide();
+  const list = loadRides()
+    .filter((r) => !active || r.id !== active.id)
+    .slice()
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.ts || "").localeCompare(String(a.ts || "")));
+  if (!list.length) {
+    box.innerHTML = active
+      ? ""
+      : `<p class="muted">まだ記録はありません。結果はこの端末の中だけに保存します。</p>`;
+    return;
+  }
+  box.innerHTML = `<p class="log-label">これまでの記録</p><ul class="rides-list">${list
+    .map((r) => {
+      const pos = r.position?.code || "立ち位置なし";
+      const seated =
+        r.seated === true
+          ? `座れた${r.seatedAt ? "（" + r.seatedAt + (r.seatedSeat ? " " + r.seatedSeat + "番" : "") + "）" : ""}`
+          : "座れなかった";
+      const evs = (r.events || [])
+        .filter((e) => e.type === "freed" || e.type === "seated")
+        .map((e) => `<li>${escapeHtml(formatEventLine(e))}</li>`)
+        .join("");
+      return `<li>
+        <div class="ride-head">
+          <div>
+            <strong>${escapeHtml(r.date || "")} ${escapeHtml(r.trainLabel || r.trainId || "")}</strong>
+            <span class="pos-code">${escapeHtml(pos)}</span>
+            <div>${escapeHtml(seated)}</div>
+          </div>
+          <div class="ride-tools">
+            <button type="button" class="btn-lite" data-share-ride="${escapeHtml(r.id)}">共有</button>
+            <button type="button" class="btn-lite btn-del" data-del-ride="${escapeHtml(r.id)}">削除</button>
+          </div>
+        </div>
+        ${evs ? `<ul class="past-events">${evs}</ul>` : ""}
+      </li>`;
+    })
+    .join("")}</ul>`;
+}
+
+function renderLogUI() {
+  const ride = getActiveRide();
+  restoreComposerFromDraft(ride);
+  renderActiveBanner(ride);
+  renderComposer(ride);
+  renderTimeline(ride);
+  renderPastRides();
+  syncLogTrainOptions();
+}
+
+function beginEdit(ride, ev) {
+  composer.editEventId = ev.id;
+  composer.sitPick = false;
+  composer.station = ev.station || composer.station;
+  composer.note = ev.note || "";
+  if (ev.type === "seated") composer.seats = ev.seat ? [Number(ev.seat)] : [];
+  else if (ev.type === "freed") composer.seats = Array.isArray(ev.seats) ? ev.seats.map(Number) : [];
+  else if (ev.type === "board" && ev.position) {
+    logState.car = ev.position.car || logState.car;
+    logState.door = ev.position.door || logState.door;
+    logState.side = ev.position.side || logState.side;
+    logState.seat = ev.position.seat || logState.seat;
+    const board = $("#board-form");
+    board.hidden = false;
+    updateLogCode();
+    showToast("立ち位置を直して「乗車を記録」を押すと、この乗車の位置を更新します");
+  }
+  persistComposerDraft();
+  renderLogUI();
+}
+
+function clearComposerAfterSave(ride) {
+  composer.editEventId = null;
+  composer.sitPick = false;
+  composer.seats = [];
+  composer.note = "";
+  composer.station = suggestNext(ride);
+  const noteEl = $("#log-note");
+  if (noteEl) noteEl.value = "";
+  persistComposerDraft();
+}
+
+function saveFreedEvent() {
+  const ride = getActiveRide();
+  if (!ride) {
+    showToast("先に乗車を記録してください");
+    return;
+  }
+  if (!composer.station) {
+    showToast("駅を選んでください");
+    return;
+  }
+  const note = ($("#log-note") && $("#log-note").value) || composer.note || "";
+  composer.note = note;
+  if (composer.editEventId) {
+    updateEvent(ride.id, composer.editEventId, {
+      type: "freed",
+      station: composer.station,
+      seats: composer.seats,
+      note
+    });
+    showToast(`${composer.station}の記録を直しました`);
+  } else {
+    addEvent(ride.id, { type: "freed", station: composer.station, seats: [...composer.seats], note });
+    const seats = seatsLabel(composer.seats);
+    showToast(`${composer.station}${seats ? " " + seats : "の空席"}を記録しました`);
+  }
+  const updated = getActiveRide();
+  clearComposerAfterSave(updated);
+  renderLogUI();
+}
+
+function saveSeatedEvent(seat) {
+  const ride = getActiveRide();
+  if (!ride) {
+    showToast("先に乗車を記録してください");
+    return;
+  }
+  if (!composer.station) {
+    showToast("駅を選んでください");
+    return;
+  }
+  const n = Number(seat);
+  if (!n || n < 1 || n > 7) {
+    showToast("座った席を1つ選んでください");
+    return;
+  }
+  const note = ($("#log-note") && $("#log-note").value) || composer.note || "";
+  composer.note = note;
+  if (composer.editEventId) {
+    updateEvent(ride.id, composer.editEventId, {
+      type: "seated",
+      station: composer.station,
+      seat: n,
+      note
+    });
+    showToast(`${composer.station}の着席を直しました`);
+  } else {
+    addEvent(ride.id, { type: "seated", station: composer.station, seat: n, note });
+    showToast(`${composer.station}で${n}番に座った、と記録しました`);
+  }
+  const updated = getActiveRide();
+  clearComposerAfterSave(updated);
+  renderLogUI();
+}
+
+function handleSeatedTap() {
+  if (composer.seats.length === 1) {
+    saveSeatedEvent(composer.seats[0]);
+    return;
+  }
+  if (composer.seats.length === 0) {
+    showToast("座った席を1つ選んでください");
+    return;
+  }
+  composer.sitPick = true;
+  persistComposerDraft();
+  renderLogUI();
+  showToast("座った席を1つ選んでください");
+}
+
+function handleStartRide() {
+  const date = $("#log-date").value || todayTokyo();
   const trainId = $("#log-train").value;
   const train = getTrain(trainId);
   const code = positionCode(logState.car, logState.door, logState.side, logState.seat);
-  const freed = Object.entries(logState.freed).map(([station, seats]) => ({
-    station,
-    seats: String(seats || "").trim(),
-    note: ""
-  }));
-  const seated = logState.seated === "yes" ? true : logState.seated === "no" ? false : null;
-  if (seated === null) {
-    showToast("座れたか、座れなかったかを選んでください");
+  if (!code) {
+    showToast("立ち位置（号車・ドア・左右・席）を選んでください");
     return;
   }
-  const entry = {
-    id: `${date}-${code || "x"}-${Date.now()}`,
+  const active = getActiveRide();
+  if (composer.editEventId && active) {
+    const ev = active.events.find((e) => e.id === composer.editEventId && e.type === "board");
+    if (ev) {
+      const position = { car: logState.car, door: logState.door, side: logState.side, seat: logState.seat, code };
+      updateEvent(active.id, ev.id, { position, station: ev.station || "相模原" });
+      showToast(`立ち位置を ${code} に直しました`);
+      $("#board-form").hidden = true;
+      composer.editEventId = null;
+      persistComposerDraft();
+      renderLogUI();
+      return;
+    }
+  }
+  const position = { car: logState.car, door: logState.door, side: logState.side, seat: logState.seat, code };
+  startRide({
     date,
     trainId,
     trainLabel: `${train.label} ${train.dest}行き`,
     dep: train.depSagamihara,
-    position: {
-      car: logState.car,
-      door: logState.door,
-      side: logState.side,
-      seat: logState.seat,
-      code
-    },
-    freed,
-    seated,
-    seatedAt: seated ? $("#log-seated-at").value : "",
-    seatedSeat: seated ? $("#log-seated-seat").value.trim() : "",
-    note: $("#log-note").value.trim(),
-    ts: new Date().toISOString()
-  };
-  const logs = loadLogs();
-  logs.push(entry);
-  saveLogs(logs);
-  $("#log-note").value = "";
-  logState.freed = {};
-  logState.seated = "";
-  renderFreedDetails();
-  updateLogCode();
-  render();
-  showToast(`${entry.date} ${code} を記録しました`);
+    position,
+    station: "相模原"
+  });
+  composer.station = suggestNext(getActiveRide());
+  composer.seats = [];
+  composer.note = "";
+  composer.editEventId = null;
+  composer.sitPick = false;
+  clearBoardDraft();
+  persistComposerDraft();
+  renderLogUI();
+  showToast(active ? `前の乗車を終了し、${code} の記録を始めました` : `${code} で乗車を記録しました`);
 }
 
-function mergeImportedLogs(incoming) {
-  let list = incoming;
-  if (incoming && Array.isArray(incoming.logs)) list = incoming.logs;
-  if (!Array.isArray(list)) throw new Error("JSONの形が違います");
-  const cur = loadLogs();
-  const ids = new Set(cur.map((x) => x.id));
-  let added = 0;
-  for (const item of list) {
-    if (!item || typeof item !== "object") continue;
-    const id = item.id || `imp-${item.date || ""}-${item.ts || Date.now()}-${added}`;
-    if (ids.has(id)) continue;
-    cur.push({ ...item, id });
-    ids.add(id);
-    added += 1;
+function handleCloseRide() {
+  const ride = getActiveRide();
+  if (!ride) return;
+  if (!confirm("この乗車の記録を終了しますか？")) return;
+  closeRide(ride.id, { station: composer.station || lastMeaningfulStation(ride), reason: "alighted" });
+  clearDraft();
+  composer.editEventId = null;
+  composer.sitPick = false;
+  composer.seats = [];
+  renderLogUI();
+  showToast("乗車の記録を終了しました");
+}
+
+function lastMeaningfulStation(ride) {
+  const ev = [...(ride.events || [])].reverse().find((e) => e.station && e.type !== "close");
+  return ev?.station || "";
+}
+
+async function shareRides(rides) {
+  const list = Array.isArray(rides) ? rides : rides ? [rides] : loadRides();
+  if (!list.length) {
+    showToast("共有する記録がありません");
+    return;
   }
-  saveLogs(cur);
-  return added;
+  const text = shareText(list);
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "座れっぱなし 乗車記録", text });
+      showToast("共有シートを開きました");
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("共有文をコピーしました。チャットに貼って送れます");
+  } catch {
+    $("#import-box").hidden = false;
+    $("#import-paste").value = text;
+    $("#import-paste").select();
+    showToast("コピーできないときは、枠の中を長押ししてコピーしてください");
+  }
 }
 
 document.addEventListener("click", (e) => {
@@ -616,51 +913,112 @@ document.addEventListener("click", (e) => {
     document.querySelector("#journey-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
-  const del = e.target.closest("[data-del-log]");
-  if (del) {
-    const id = del.dataset.delLog;
-    if (confirm("この記録を消しますか？")) {
-      saveLogs(loadLogs().filter((x) => x.id !== id));
-      render();
+
+  const choice = e.target.closest("#board-form .choice, #log-car .choice, #log-door .choice, #log-side .choice, #log-seat .choice");
+  if (choice && choice.closest("#board-form")) {
+    const group = choice.parentElement?.dataset.log;
+    const val = choice.dataset.value;
+    if (group === "car" || group === "door" || group === "seat") logState[group] = Number(val);
+    else if (group === "side") logState.side = val;
+    updateLogCode();
+    return;
+  }
+
+  const stChip = e.target.closest("#log-stations .chip");
+  if (stChip) {
+    composer.station = stChip.dataset.station;
+    persistComposerDraft();
+    renderLogUI();
+    return;
+  }
+
+  const seatBtn = e.target.closest("#log-seats [data-seat]");
+  if (seatBtn) {
+    const n = Number(seatBtn.dataset.seat);
+    const multi = $("#log-seats")?.dataset.multi !== "0";
+    if (multi) {
+      if (composer.seats.includes(n)) composer.seats = composer.seats.filter((x) => x !== n);
+      else composer.seats = [...composer.seats, n].sort((a, b) => a - b);
+    } else {
+      composer.seats = [n];
+    }
+    persistComposerDraft();
+    renderSeatButtons($("#log-seats"), composer.seats, { multi, prefix: "seat" });
+    return;
+  }
+
+  const sitBtn = e.target.closest("#sit-pick-seats [data-sit]");
+  if (sitBtn) {
+    saveSeatedEvent(Number(sitBtn.dataset.sit));
+    return;
+  }
+
+  const editEv = e.target.closest("[data-edit-ev]");
+  if (editEv) {
+    const ride = getActiveRide();
+    const ev = ride?.events.find((x) => x.id === editEv.dataset.editEv);
+    if (ride && ev) beginEdit(ride, ev);
+    return;
+  }
+
+  const delEv = e.target.closest("[data-del-ev]");
+  if (delEv) {
+    const ride = getActiveRide();
+    if (!ride) return;
+    if (confirm("この出来事を消しますか？")) {
+      deleteEvent(ride.id, delEv.dataset.delEv);
+      if (composer.editEventId === delEv.dataset.delEv) {
+        composer.editEventId = null;
+        clearDraft();
+      }
+      renderLogUI();
+      showToast("出来事を消しました");
+    }
+    return;
+  }
+
+  const delRide = e.target.closest("[data-del-ride]");
+  if (delRide) {
+    if (confirm("この乗車の記録を消しますか？")) {
+      deleteRide(delRide.dataset.delRide);
+      renderLogUI();
       showToast("記録を消しました");
     }
     return;
   }
-  const choice = e.target.closest("#log-form .choice");
-  if (choice) {
-    const group = choice.parentElement?.dataset.log;
-    const val = choice.dataset.value;
-    if (group === "car" || group === "door" || group === "seat") logState[group] = Number(val);
-    else if (group === "side" || group === "seated") logState[group] = val;
-    updateLogCode();
+
+  const shareRide = e.target.closest("[data-share-ride]");
+  if (shareRide) {
+    const ride = loadRides().find((r) => r.id === shareRide.dataset.shareRide);
+    shareRides(ride ? [ride] : []);
     return;
   }
-  const chip = e.target.closest("#log-freed .chip");
-  if (chip) {
-    const st = chip.dataset.station;
-    if (st in logState.freed) delete logState.freed[st];
-    else logState.freed[st] = "";
-    renderFreedDetails();
-    if (!(st in logState.freed) && $("#log-seated-at").value === st) {
-      /* keep */
-    }
-    if (st in logState.freed && logState.seated === "yes") {
-      $("#log-seated-at").value = st;
-    }
+
+  if (e.target.closest("#btn-show-board")) {
+    $("#board-form").hidden = false;
+    $("#board-form").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
 });
 
-$("#log-freed-details").addEventListener("input", (e) => {
-  const inp = e.target.closest("[data-freed-seat]");
-  if (!inp) return;
-  const st = inp.dataset.freedSeat;
-  if (st in logState.freed) logState.freed[st] = inp.value;
+$("#log-date")?.addEventListener("change", persistBoardDraft);
+$("#log-train")?.addEventListener("change", persistBoardDraft);
+$("#log-note")?.addEventListener("input", () => {
+  composer.note = $("#log-note").value;
+  persistComposerDraft();
 });
 
-$("#log-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  addLogFromForm();
+$("#btn-start-ride")?.addEventListener("click", handleStartRide);
+$("#btn-freed")?.addEventListener("click", saveFreedEvent);
+$("#btn-seated")?.addEventListener("click", handleSeatedTap);
+$("#btn-close-ride")?.addEventListener("click", handleCloseRide);
+$("#btn-edit-cancel")?.addEventListener("click", () => {
+  composer.editEventId = null;
+  composer.sitPick = false;
+  const ride = getActiveRide();
+  if (ride) $("#board-form").hidden = true;
+  persistComposerDraft();
+  renderLogUI();
 });
 
 $("#btn-other-train").addEventListener("click", () => {
@@ -668,14 +1026,14 @@ $("#btn-other-train").addEventListener("click", () => {
   if (!raw) return;
   const [hh, mm] = raw.split(":");
   const id = `t${hh}${mm}`;
-  const preset = TRAIN_ORDER.find((tid) => TRAINS[tid].depSagamihara === `${Number(hh)}:${mm}` || TRAINS[tid].depSagamihara === `${hh}:${mm}`.replace(/^0/, ""));
-  // Map 07:10 -> 7:10 etc.
   const label = `${Number(hh)}:${mm}`;
   const hit = TRAIN_ORDER.find((tid) => TRAINS[tid].depSagamihara === label);
   state.trainId = hit || id;
   state.focusCar = null;
   render();
 });
+
+$("#btn-share")?.addEventListener("click", () => shareRides(loadRides()));
 
 $("#btn-export").addEventListener("click", () => {
   const data = JSON.stringify(exportPayload(), null, 2);
@@ -711,9 +1069,8 @@ $("#import-file").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   try {
-    const text = await file.text();
-    const added = mergeImportedLogs(JSON.parse(text));
-    render();
+    const added = importPayload(JSON.parse(await file.text()));
+    renderLogUI();
     showToast(`${added}件を取り込みました`);
   } catch {
     showToast("取り込みに失敗しました。JSONを確認してください");
@@ -722,10 +1079,10 @@ $("#import-file").addEventListener("change", async (e) => {
 
 $("#btn-import-apply").addEventListener("click", () => {
   try {
-    const added = mergeImportedLogs(JSON.parse($("#import-paste").value));
+    const added = importPayload(JSON.parse($("#import-paste").value));
     $("#import-paste").value = "";
     $("#import-box").hidden = true;
-    render();
+    renderLogUI();
     showToast(`${added}件を取り込みました`);
   } catch {
     showToast("取り込みに失敗しました。JSONを確認してください");
@@ -734,18 +1091,57 @@ $("#btn-import-apply").addEventListener("click", () => {
 
 $("#btn-clear").addEventListener("click", () => {
   if (confirm("この端末に保存した乗車記録をすべて消しますか？")) {
-    localStorage.removeItem(LOG_KEY);
-    localStorage.removeItem(REPORT_KEY);
-    render();
+    clearAllLogs();
+    composer.editEventId = null;
+    composer.seats = [];
+    composer.note = "";
+    renderLogUI();
     showToast("記録を消しました");
   }
 });
 
+function showUpdateBanner(text, actionLabel, onClick) {
+  const bar = $("#update-banner");
+  if (!bar) return;
+  $("#update-banner-text").textContent = text;
+  const btn = $("#btn-update-app");
+  if (actionLabel) {
+    btn.hidden = false;
+    btn.textContent = actionLabel;
+    btn.onclick = onClick;
+  } else {
+    btn.hidden = true;
+  }
+  bar.hidden = false;
+}
+
 $("#year").textContent = String(new Date().getFullYear());
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    showUpdateBanner("アプリを更新しました", "再読み込み", () => location.reload());
+    location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js").then((reg) => {
+    const suggest = () => {
+      showUpdateBanner("新しい版があります", "更新する", () => {
+        if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        else location.reload();
+      });
+    };
+    if (reg.waiting) suggest();
+    reg.addEventListener("updatefound", () => {
+      const sw = reg.installing;
+      sw?.addEventListener("statechange", () => {
+        if (sw.state === "installed" && navigator.serviceWorker.controller) suggest();
+      });
+    });
+  }).catch(() => {});
 }
 
-initLogForm();
+initBoardForm();
 render();
