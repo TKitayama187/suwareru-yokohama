@@ -1,16 +1,17 @@
 /**
- * 乗車記録（v5）。乗車・空席・着席をイベントとしてその場で localStorage に保存する。
+ * 乗車記録（v6）。乗車・空席・着席をイベントとしてその場で localStorage に保存する。
  * サーバーには送らない。v4 の一括記録は起動時に移行する。
  */
 
 export const APP_ID = "suwareru-yokohama";
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 export const RIDES_KEY = "suwareru-yokohama-rides-v5";
 export const DRAFT_KEY = "suwareru-yokohama-draft-v5";
 export const BOARD_DRAFT_KEY = "suwareru-yokohama-board-draft-v5";
 export const LOG_V4_KEY = "suwareru-yokohama-logs-v4";
 export const REPORT_KEY = "suwareru-yokohama-reports-v1";
 export const MIGRATION_FLAG = "suwareru-yokohama-migrated-v4-to-v5";
+export const DATEFIX_FLAG = "suwareru-yokohama-datefix-v6";
 
 function storage() {
   return globalThis.localStorage;
@@ -32,6 +33,31 @@ function writeJson(key, value) {
 
 export function nowIso() {
   return new Date().toISOString();
+}
+
+/** 日時を Asia/Tokyo の YYYY-MM-DD にする（不正な値は空文字） */
+export function tokyoDateOf(input = new Date()) {
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+}
+
+/**
+ * v6: 日付がずれて保存された乗車の日付を、乗車開始時刻（startedAt）の東京の日付に直す。
+ * 不具合（v5）では、前回の下書きの日付が残ったまま新しい乗車が保存された。
+ * v4→v5 の移行で作られた記録（migratedFrom あり）は startedAt が移行時刻なので触らない。
+ * id は変えない。元の日付は dateCorrectedFrom に残す。何度かけても結果は同じ。
+ */
+export function correctStaleRideDates(rides) {
+  let changed = 0;
+  const out = (rides || []).map((r) => {
+    if (!r || typeof r !== "object" || r.migratedFrom != null || !r.startedAt) return r;
+    const actual = tokyoDateOf(r.startedAt);
+    if (!actual || r.date === actual) return r;
+    changed += 1;
+    return { ...r, date: actual, dateCorrectedFrom: r.date || "" };
+  });
+  return { rides: out, changed };
 }
 
 export function newId(prefix = "id") {
@@ -191,6 +217,14 @@ function migrateV1Reports(old) {
 export function loadRides() {
   let rides = readJson(RIDES_KEY, []);
   if (!Array.isArray(rides)) rides = [];
+  if (storage().getItem(DATEFIX_FLAG) !== "1") {
+    const fixed = correctStaleRideDates(rides);
+    if (fixed.changed) {
+      rides = fixed.rides;
+      writeJson(RIDES_KEY, rides);
+    }
+    storage().setItem(DATEFIX_FLAG, "1");
+  }
   if (storage().getItem(MIGRATION_FLAG) === "1") return rides;
 
   const ids = new Set(rides.map((r) => r.id));
@@ -387,8 +421,27 @@ export function clearDraft() {
   storage().removeItem(DRAFT_KEY);
 }
 
+/**
+ * 乗車フォームの下書き。v6: 日付と列車の下書きは「保存した日（東京）」が今日のときだけ使う。
+ * 古い下書きの日付がそのまま新しい乗車に入る不具合（v5）の再発防止。
+ * 号車・ドア・左右・席の下書きは日をまたいでも残す（同じ立ち位置を使うことが多いため）。
+ */
 export function loadBoardDraft() {
-  return readJson(BOARD_DRAFT_KEY, null);
+  const d = readJson(BOARD_DRAFT_KEY, null);
+  if (!d || typeof d !== "object") return d;
+  const today = tokyoDateOf();
+  const { date, trainId, dateEdited, trainDay, ...rest } = d;
+  const out = { ...rest };
+  // 日付は手で直したもので、保存した日が今日のときだけ。列車はその日に選んだときだけ。
+  if (dateEdited && date && tokyoDateOf(d.updatedAt || "") === today) {
+    out.date = date;
+    out.dateEdited = true;
+  }
+  if (trainDay === today && trainId) {
+    out.trainId = trainId;
+    out.trainDay = trainDay;
+  }
+  return out;
 }
 
 export function saveBoardDraft(draft) {
@@ -519,7 +572,7 @@ export function importPayload(incoming) {
     const ride = item.events ? item : migrateV4Log(item);
     const id = ride.id || newId("imp");
     if (ids.has(id)) continue;
-    cur.push({ ...ride, id });
+    cur.push({ ...(correctStaleRideDates([ride]).rides[0]), id });
     ids.add(id);
     added += 1;
   }

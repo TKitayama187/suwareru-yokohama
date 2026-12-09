@@ -14,7 +14,7 @@ import {
   isKnownTrainId,
   trainTimeFactor,
   positionCode
-} from "./model.js?v=5";
+} from "./model.js?v=6";
 import {
   loadRides,
   startRide,
@@ -39,7 +39,7 @@ import {
   exportPayload,
   importPayload,
   seatsLabel
-} from "./log.js?v=5";
+} from "./log.js?v=6";
 
 await initModel();
 
@@ -423,13 +423,26 @@ function doorLabel(d) {
   return { 1: "1–2番", 2: "2–3番", 3: "3–4番" }[d] || `${d}`;
 }
 
+/** 日付を手で直したか。直していなければ、乗車を記録する瞬間の東京の今日を使う。 */
+let boardDateEdited = false;
+let boardTrainDay = "";
+
+function refreshBoardDate() {
+  const dateEl = $("#log-date");
+  if (dateEl && !boardDateEdited) dateEl.value = todayTokyo();
+}
+
 function persistBoardDraft() {
   const dateEl = $("#log-date");
   const trainEl = $("#log-train");
   if (!dateEl || !trainEl) return;
   saveBoardDraft({
-    date: dateEl.value,
-    trainId: trainEl.value,
+    // 手で直した日付だけ下書きに残す（自動の「今日」は保存しない）
+    date: boardDateEdited ? dateEl.value : "",
+    dateEdited: boardDateEdited,
+    // 列車は、今日手で選んだときだけ下書きに残す（昨日までの選択を持ち越さない）
+    trainId: boardTrainDay === todayTokyo() ? trainEl.value : "",
+    trainDay: boardTrainDay,
     car: logState.car,
     door: logState.door,
     side: logState.side,
@@ -497,7 +510,9 @@ function initBoardForm() {
   if (draft.side) logState.side = draft.side;
   if (draft.seat) logState.seat = Number(draft.seat);
   const dateEl = $("#log-date");
-  dateEl.value = draft.date || todayTokyo();
+  boardDateEdited = Boolean(draft.dateEdited && draft.date);
+  boardTrainDay = draft.trainDay === todayTokyo() && draft.trainId ? draft.trainDay : "";
+  dateEl.value = boardDateEdited ? draft.date : todayTokyo();
   const cars = [1, 2, 3, 4, 5, 6, 7, 8]
     .map((n) => `<button type="button" class="choice" data-value="${n}">${n}</button>`)
     .join("");
@@ -511,7 +526,7 @@ function initBoardForm() {
   $("#log-seat").innerHTML = [1, 2, 3, 4, 5, 6, 7]
     .map((n) => `<button type="button" class="choice" data-value="${n}">${n}</button>`)
     .join("");
-  syncLogTrainOptions(true, draft.trainId);
+  syncLogTrainOptions(true, boardTrainDay ? draft.trainId : undefined);
   updateLogCode();
 }
 
@@ -804,6 +819,8 @@ function handleSeatedTap() {
 }
 
 function handleStartRide() {
+  // 日付を直していなければ、ページを開いた時ではなく「今」の東京の日付にする
+  refreshBoardDate();
   const date = $("#log-date").value || todayTokyo();
   const trainId = $("#log-train").value;
   const train = getTrain(trainId);
@@ -841,6 +858,9 @@ function handleStartRide() {
   composer.editEventId = null;
   composer.sitPick = false;
   clearBoardDraft();
+  boardDateEdited = false;
+  boardTrainDay = "";
+  refreshBoardDate();
   persistComposerDraft();
   renderLogUI();
   showToast(active ? `前の乗車を終了し、${code} の記録を始めました` : `${code} で乗車を記録しました`);
@@ -1001,8 +1021,19 @@ document.addEventListener("click", (e) => {
   }
 });
 
-$("#log-date")?.addEventListener("change", persistBoardDraft);
-$("#log-train")?.addEventListener("change", persistBoardDraft);
+$("#log-date")?.addEventListener("change", () => {
+  boardDateEdited = $("#log-date").value !== todayTokyo();
+  persistBoardDraft();
+});
+// 開きっぱなしのページや、スリープから戻ったときも日付を今日に合わせる
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshBoardDate();
+});
+window.addEventListener("pageshow", refreshBoardDate);
+$("#log-train")?.addEventListener("change", () => {
+  boardTrainDay = todayTokyo();
+  persistBoardDraft();
+});
 $("#log-note")?.addEventListener("input", () => {
   composer.note = $("#log-note").value;
   persistComposerDraft();

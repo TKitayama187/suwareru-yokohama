@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="stylesheet" href="./css/styles.css?v=5">
+  <link rel="stylesheet" href="./css/styles.css?v=6">
 </head>
 <body>
   <div class="wrap">
@@ -22,7 +22,7 @@
     </div>
     <header class="site-header">
       <div>
-        <p class="kicker">PROTOTYPE · v5</p>
+        <p class="kicker">PROTOTYPE · v6</p>
         <h1>座れっぱなし</h1>
       </div>
       <p class="header-note">横浜線 · 平日朝<br>相模原 → 川崎</p>
@@ -140,11 +140,12 @@
       <details open>
         <summary>いまの主指標（町田で座れるか）</summary>
         <ul>
-          <li>v4から、号車のおすすめと「座る」の順位は<strong>町田で座れる見込み</strong>を基準にしています。v5でも同じです。</li>
+          <li>v4から、号車のおすすめと「座る」の順位は<strong>町田で座れる見込み</strong>を基準にしています。v5・v6でも同じです。</li>
           <li>新横浜のあとの数字は参考（おまけ）です。東神奈川までは2駅しかないためです。</li>
           <li>いつもの乗車位置は、横浜線の<strong>後ろから2両目</strong>。8両編成の上りでは<strong>7号車</strong>です。東神奈川の乗換専用階段に近い、という理由です。</li>
           <li>駅ごとの図には、降りる人の集まりやすさに加えて<strong>立ち客の多さ</strong>も並べています。3〜5号車は階段に近く降りる人は多い一方、立ち客も多く席の取り合いになりやすい、というのが、町田の見込みが7号車より低くなる理由です。</li>
           <li>v5の記録は、乗車・空席・着席をそれぞれその場で保存します。途中の入力も端末内に残します。</li>
+          <li>v6：東神奈川止まりの便（8:14・8:28）は空きやすいとみて+3pt、3号車は12/3・12/9の着席を受けて少し上げました（どちらも観測2件の仮の補正）。</li>
           <li>ピークの電車（8:14・8:20・8:28）では、いつもの号車の町田を約50%に校正しています（2回に1回、という体感）。11/26は町田で座れ、11/27は町田では座れず、この2日も50%と矛盾しません。</li>
         </ul>
       </details>
@@ -203,11 +204,11 @@
     </section>
 
     <footer class="site-footer">
-      <p>試作 · 着席保証なし · v5 · <span id="year"></span></p>
+      <p>試作 · 着席保証なし · v6 · <span id="year"></span></p>
     </footer>
   </div>
 
   <div id="toast" class="toast" hidden role="status"></div>
-  <script type="module" src="./js/app.js?v=5"></script>
+  <script type="module" src="./js/app.js?v=6"></script>
 </body>
 </html>

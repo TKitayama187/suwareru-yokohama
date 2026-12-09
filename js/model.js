@@ -5,6 +5,13 @@
  * v4: 主指標は「町田で座れる見込み」。新横浜のあとは参考値。
  * 早い便は降車の時刻係数で町田などの降りやすさを下げる（11/19の観測に基づくヒューリスティック）。
  * v5: 駅ごとの見通しに「立ち客の多さ」を表示。校正値は据え置き（12/2の4号車記録は方向を支持）。
+ * v6: 小さな校正を2つ追加（どちらも観測2件に基づく仮の補正。基準の7号車50%は動かさない）。
+ *   (1) 東神奈川止まりの列車（8:14・8:28）は、横浜・大船まで行く人が乗ってこないぶん
+ *       立ち客の競争が弱いとみて、町田以降の着席見込みに TERMINATING_BOOST（+4pt）を足す。
+ *       根拠: 2026-12-03（8:14・3号車）は大口で立ち客が約10人、町田で着席。8:20との比較は1件のみ。
+ *   (2) 3号車は 12/3（8:14）と 12/9（8:20）の2日とも町田〜長津田で着席でき、大口で約10人立ち。
+ *       CAR_GAIN_BIAS で3号車の町田までの上がり幅だけ少し増やし、44%→約47%にする。
+ *       4号車は 11/17・12/2 とも町田で空席なしのため据え置き（低いまま）。
  */
 export const USUAL_CAR = 7;
 export const TRANSFER_CAR_YOKOHAMA = 7;
@@ -254,6 +261,24 @@ export function topAlightCars(station, n = 3) {
     .slice(0, n);
 }
 
+/**
+ * v6: 東神奈川止まりの列車（行き先が「東神奈川」の公式便。8:14・8:28）に足す着席見込み（町田以降）。
+ * 横浜・大船方面へ行く人が避けるため立ち客が少ない、という仮説。+3〜5ptの下限の+3pt。7号車の基準50%を大きく動かさないため。
+ * 7号車の校正（町田50%）は直通便の8:20を基準にしており、止まり便はそれより高く出る。
+ */
+export const TERMINATING_BOOST = 0.03;
+
+export function terminatesAtHigashiKanagawa(trainId) {
+  const t = getTrain(trainId);
+  return Boolean(t.official && t.dest === "東神奈川");
+}
+
+/**
+ * v6: 号車ごとの上がり幅の補正（1.0が補正なし）。観測2件による小さな補正のみ。
+ * 3号車: 12/3・12/9とも着席、大口で約10人立ち。→ 1.2（町田で約+3pt）
+ */
+export const CAR_GAIN_BIAS = { 3: 1.2 };
+
 function clamp01(x) {
   return Math.max(0.04, Math.min(0.84, x));
 }
@@ -323,7 +348,7 @@ function simulate(car, k1, k2, alightFactor = 1) {
       out.push({ name: st.name, p, rawGain: 0 });
       continue;
     }
-    const g = stepGain(st, car, p, soFar, alightFactor);
+    const g = stepGain(st, car, p, soFar, alightFactor) * (CAR_GAIN_BIAS[car] ?? 1);
     soFar.push(st);
     const k = afterMachida ? k2 : k1;
     p = clamp01(p + k * g);
@@ -338,6 +363,14 @@ export function carJourney(trainId, car) {
   const { k1, k2 } = scalesForCalibration();
   const factor = alightTimeFactor(train.depSagamihara);
   const sim = simulate(car, k1, k2, factor);
+  if (terminatesAtHigashiKanagawa(trainId)) {
+    // 町田以降の確率に一律で足す（淵野辺・古淵までは据え置き）
+    let after = false;
+    for (const row of sim) {
+      if (row.name === "町田") after = true;
+      if (after) row.p = clamp01(row.p + TERMINATING_BOOST);
+    }
+  }
   const timeOf = Object.fromEntries(train.stops);
   const soFar = [];
   return sim.map((row) => {
