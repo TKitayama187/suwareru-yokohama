@@ -1,5 +1,5 @@
 /**
- * 乗車記録（v6）。乗車・空席・着席をイベントとしてその場で localStorage に保存する。
+ * 乗車記録（v7）。乗車・空席・着席をイベントとしてその場で localStorage に保存する。
  * サーバーには送らない。v4 の一括記録は起動時に移行する。
  */
 
@@ -46,12 +46,13 @@ export function tokyoDateOf(input = new Date()) {
  * v6: 日付がずれて保存された乗車の日付を、乗車開始時刻（startedAt）の東京の日付に直す。
  * 不具合（v5）では、前回の下書きの日付が残ったまま新しい乗車が保存された。
  * v4→v5 の移行で作られた記録（migratedFrom あり）は startedAt が移行時刻なので触らない。
+ * v7: 過去の記録の画面で日付を手で直した乗車（dateFixedByUser）も触らない。
  * id は変えない。元の日付は dateCorrectedFrom に残す。何度かけても結果は同じ。
  */
 export function correctStaleRideDates(rides) {
   let changed = 0;
   const out = (rides || []).map((r) => {
-    if (!r || typeof r !== "object" || r.migratedFrom != null || !r.startedAt) return r;
+    if (!r || typeof r !== "object" || r.migratedFrom != null || r.dateFixedByUser || !r.startedAt) return r;
     const actual = tokyoDateOf(r.startedAt);
     if (!actual || r.date === actual) return r;
     changed += 1;
@@ -59,6 +60,7 @@ export function correctStaleRideDates(rides) {
   });
   return { rides: out, changed };
 }
+
 
 export function newId(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -389,6 +391,24 @@ export function deleteEvent(rideId, eventId) {
     const events = ride.events.filter((e) => e.id !== eventId);
     const derived = deriveSeated({ events });
     return { ...ride, events, ts: nowIso(), ...derived };
+  });
+}
+
+/**
+ * v7: 過去の乗車の、乗車そのものの項目（日付・電車・立ち位置）を直す。
+ * 立ち位置を直したときは、乗車イベントの位置も同じにする。id は変えない。
+ */
+export function updateRideMeta(rideId, patch = {}) {
+  return patchRide(rideId, (ride) => {
+    let next = { ...ride, ...patch, id: ride.id };
+    if (patch.date !== undefined && patch.date !== ride.date) next.dateFixedByUser = true;
+    if (patch.position) {
+      next.events = (ride.events || []).map((e) =>
+        e.type === "board" ? { ...e, position: patch.position } : e
+      );
+    }
+    next.metaEditedAt = nowIso();
+    return next;
   });
 }
 

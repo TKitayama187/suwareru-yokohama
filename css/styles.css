@@ -726,3 +726,22 @@ body[data-shot="about"] .site-header { scroll-margin-top: 0; }
 }
 
 .start-actions { margin-top: 8px; }
+
+/* v7: これまでの記録の修正 */
+.past-edit { margin-top: 8px; }
+.past-edit-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--muted); background: #f7f1e3; border-radius: 8px; padding: 4px 10px; }
+.past-edit-bar button { padding: 10px 0; font-weight: 700; }
+.past-edit-events { list-style: none; margin: 8px 0 0; padding: 0; }
+.past-edit-events > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; border-top: 1px solid var(--line); padding: 6px 0; font-size: 0.85rem; }
+.past-edit-events > li.is-editing { display: block; }
+.past-edit-events .ev-line { font-size: 0.9rem; color: var(--ink); }
+.past-edit-events .ev-actions { display: flex; gap: 4px; margin-left: auto; }
+.past-edit-events .ev-actions button { min-height: 44px; min-width: 52px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; font-weight: 700; background: #fff; }
+.rides-list .ride-tools button { min-height: 44px; min-width: 48px; padding: 8px 10px; }
+.past-editor { margin-top: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.past-editor .log-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.past-editor input[type="date"], .past-editor select { width: 100%; min-height: 44px; font: inherit; }
+.past-editor-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.past-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.past-edit-events .ev-actions button { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-height: 44px; min-width: 56px; text-decoration: none; background: #fff; }
+.past-edit-events > li { padding: 6px 0; }

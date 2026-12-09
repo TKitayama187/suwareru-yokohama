@@ -14,7 +14,7 @@ import {
   isKnownTrainId,
   trainTimeFactor,
   positionCode
-} from "./model.js?v=6";
+} from "./model.js?v=7";
 import {
   loadRides,
   startRide,
@@ -38,8 +38,10 @@ import {
   shareText,
   exportPayload,
   importPayload,
-  seatsLabel
-} from "./log.js?v=6";
+  seatsLabel,
+  updateRideMeta,
+  parseSeatNumbers
+} from "./log.js?v=7";
 
 await initModel();
 
@@ -655,6 +657,127 @@ function renderTimeline(ride) {
     .join("")}</ol>`;
 }
 
+
+/* ===== v7: これまでの記録（終了した乗車）の修正 ===== */
+const pastEdit = {
+  rideId: null, // 編集モード中の乗車
+  eventId: null, // 出来事を修正中ならその id
+  header: false, // 乗車そのもの（日付・電車・立ち位置）を修正中
+  station: "",
+  seats: [],
+  pos: { car: 7, door: 2, side: "l", seat: 5 }
+};
+
+function pastPosButtons(prefix, values, current, labelFn) {
+  return values
+    .map((v) => `<button type="button" class="choice ${String(v) === String(current) ? "is-on" : ""}" data-${prefix}="${v}" aria-pressed="${String(v) === String(current)}">${labelFn ? labelFn(v) : v}</button>`)
+    .join("");
+}
+
+function pastStationChips(ride, selected) {
+  const names = currentStops(ride?.trainId).map(([n]) => n);
+  const list = names.length ? names : STOP_NAMES;
+  return list
+    .map((st) => `<button type="button" class="chip ${st === selected ? "is-on" : ""}" data-pe-station="${escapeHtml(st)}">${escapeHtml(st)}</button>`)
+    .join("");
+}
+
+function pastSeatRow(selected, multi, prefix) {
+  const sel = new Set((selected || []).map(Number));
+  return [1, 2, 3, 4, 5, 6, 7]
+    .map((n) => `<button type="button" class="choice ${sel.has(n) ? "is-on" : ""}" data-${prefix}="${n}" aria-pressed="${sel.has(n)}">${n}</button>`)
+    .join("");
+}
+
+function renderPastEventEditor(ride, ev) {
+  const isSeated = ev.type === "seated";
+  return `<div class="past-editor">
+    <p class="log-label">出来事を修正</p>
+    <p class="log-sub">駅</p>
+    <div class="chip-list stations">${pastStationChips(ride, pastEdit.station)}</div>
+    <p class="log-sub">${isSeated ? "座った座席（1つ）" : "空いた座席（複数可）"}</p>
+    <div class="seat-row">${pastSeatRow(pastEdit.seats, !isSeated, "pe-seat")}</div>
+    <div class="past-editor-actions">
+      <button type="button" class="btn btn-yes" data-pe-save>この内容で保存</button>
+      <button type="button" class="btn btn-sub" data-pe-cancel>やめる</button>
+    </div>
+  </div>`;
+}
+
+function pastTrainOptions(ride) {
+  const ids = [...TRAIN_ORDER];
+  if (ride.trainId && !ids.includes(ride.trainId) && isKnownTrainId(ride.trainId)) ids.push(ride.trainId);
+  return ids
+    .map((id) => {
+      const t = getTrain(id);
+      return `<option value="${escapeHtml(id)}" ${id === ride.trainId ? "selected" : ""}>${escapeHtml(t.label)} ${escapeHtml(t.dest || "")}行き</option>`;
+    })
+    .join("");
+}
+
+function renderPastHeaderEditor(ride) {
+  const p = pastEdit.pos;
+  const code = positionCode(p.car, p.door, p.side, p.seat) || "—";
+  return `<div class="past-editor">
+    <p class="log-label">乗車の日付・電車・立ち位置を修正</p>
+    <div class="log-grid">
+      <label>日付 <input type="date" data-pe-date value="${escapeHtml(ride.date || "")}"></label>
+      <label>電車 <select data-pe-train>${pastTrainOptions(ride)}</select></label>
+    </div>
+    <p class="log-sub">立ち位置 <span class="pos-code">${escapeHtml(code)}</span></p>
+    <p class="log-sub">号車</p>
+    <div class="choice-row">${pastPosButtons("pe-car", [1, 2, 3, 4, 5, 6, 7, 8], p.car)}</div>
+    <p class="log-sub">ドア（あいだ）</p>
+    <div class="choice-row">${pastPosButtons("pe-door", [1, 2, 3], p.door, (d) => `${d}<small>${doorLabel(d)}</small>`)}</div>
+    <p class="log-sub">左右（進行方向を向いて）</p>
+    <div class="choice-row">${pastPosButtons("pe-side", ["l", "r"], p.side, (x) => (x === "r" ? "右（r）" : "左（l）"))}</div>
+    <p class="log-sub">目の前の座席（前から）</p>
+    <div class="choice-row seat-row">${pastPosButtons("pe-pos-seat", [1, 2, 3, 4, 5, 6, 7], p.seat)}</div>
+    <div class="past-editor-actions">
+      <button type="button" class="btn btn-yes" data-pe-header-save>この内容で保存</button>
+      <button type="button" class="btn btn-sub" data-pe-header-cancel>やめる</button>
+    </div>
+  </div>`;
+}
+
+function renderPastRideEdit(ride) {
+  const events = ride.events || [];
+  const newEv = String(pastEdit.eventId || "").startsWith("new:")
+    ? { id: pastEdit.eventId, type: pastEdit.eventId.slice(4), station: pastEdit.station, isNew: true }
+    : null;
+  const lines = events
+    .concat(newEv ? [newEv] : [])
+    .map((ev) => {
+      const editable = ev.type === "freed" || ev.type === "seated";
+      const note = ev.note ? `<div class="ev-note">${escapeHtml(ev.note)}</div>` : "";
+      if (pastEdit.eventId === ev.id && editable) {
+        return `<li class="is-editing"><div class="ev-line">${ev.isNew ? "新しい出来事" : escapeHtml(formatEventLine(ev))}</div>${renderPastEventEditor(ride, ev)}</li>`;
+      }
+      return `<li>
+        <div class="ev-line">${escapeHtml(formatEventLine(ev))}</div>
+        ${note}
+        <div class="ev-actions">
+          ${editable ? `<button type="button" class="btn-lite" data-pe-edit="${escapeHtml(ev.id)}">修正</button>` : ""}
+          <button type="button" class="btn-lite btn-del" data-pe-del="${escapeHtml(ev.id)}">削除</button>
+        </div>
+      </li>`;
+    })
+    .join("");
+  return `<div class="past-edit">
+    <div class="past-edit-bar">
+      <span>編集中：直したらすぐ保存されます</span>
+      <button type="button" class="btn-lite" data-pe-done>編集を終える</button>
+    </div>
+    ${pastEdit.header ? renderPastHeaderEditor(ride) : `<button type="button" class="btn btn-sub btn-block" data-pe-header>日付・電車・立ち位置を修正</button>`}
+    <ol class="event-list past-edit-events">${lines || "<li class=\"muted\">出来事はありません。</li>"}</ol>
+    <div class="past-add">
+      <button type="button" class="btn btn-sub" data-pe-add="freed">＋ 空いた席を追加</button>
+      <button type="button" class="btn btn-sub" data-pe-add="seated">＋ 着席を追加</button>
+    </div>
+  </div>`;
+}
+/* ===== /v7 ===== */
+
 function renderPastRides() {
   const box = $("#rides-view");
   const active = getActiveRide();
@@ -679,7 +802,8 @@ function renderPastRides() {
         .filter((e) => e.type === "freed" || e.type === "seated")
         .map((e) => `<li>${escapeHtml(formatEventLine(e))}</li>`)
         .join("");
-      return `<li>
+      const inEdit = pastEdit.rideId === r.id;
+      return `<li class="${inEdit ? "is-editing" : ""}">
         <div class="ride-head">
           <div>
             <strong>${escapeHtml(r.date || "")} ${escapeHtml(r.trainLabel || r.trainId || "")}</strong>
@@ -687,15 +811,185 @@ function renderPastRides() {
             <div>${escapeHtml(seated)}</div>
           </div>
           <div class="ride-tools">
+            ${inEdit ? "" : `<button type="button" class="btn-lite" data-pe-open="${escapeHtml(r.id)}">修正</button>`}
             <button type="button" class="btn-lite" data-share-ride="${escapeHtml(r.id)}">共有</button>
             <button type="button" class="btn-lite btn-del" data-del-ride="${escapeHtml(r.id)}">削除</button>
           </div>
         </div>
-        ${evs ? `<ul class="past-events">${evs}</ul>` : ""}
+        ${inEdit ? renderPastRideEdit(r) : evs ? `<ul class="past-events">${evs}</ul>` : ""}
       </li>`;
     })
     .join("")}</ul>`;
 }
+
+
+
+/* ===== v7: これまでの記録の修正（操作） ===== */
+function pastRide() {
+  return pastEdit.rideId ? loadRides().find((r) => r.id === pastEdit.rideId) || null : null;
+}
+
+function resetPastEdit() {
+  pastEdit.rideId = null;
+  pastEdit.eventId = null;
+  pastEdit.header = false;
+}
+
+function startPastEventEdit(ride, ev) {
+  pastEdit.eventId = ev.id;
+  pastEdit.header = false;
+  pastEdit.station = ev.station || "町田";
+  if (ev.type === "seated") pastEdit.seats = ev.seat ? [Number(ev.seat)] : parseSeatNumbers(ev.seats || ev.seatsRaw).slice(0, 1);
+  else pastEdit.seats = parseSeatNumbers(Array.isArray(ev.seats) && ev.seats.length ? ev.seats : ev.seatsRaw);
+}
+
+function handlePastEditClick(e) {
+  const open = e.target.closest("[data-pe-open]");
+  if (open) {
+    resetPastEdit();
+    pastEdit.rideId = open.dataset.peOpen;
+    renderPastRides();
+    return true;
+  }
+  if (!pastEdit.rideId) return false;
+  const ride = pastRide();
+  if (!ride) {
+    resetPastEdit();
+    return false;
+  }
+  if (e.target.closest("[data-pe-done]")) {
+    resetPastEdit();
+    renderPastRides();
+    return true;
+  }
+  const ed = e.target.closest("[data-pe-edit]");
+  if (ed) {
+    const ev = ride.events.find((x) => x.id === ed.dataset.peEdit);
+    if (ev) startPastEventEdit(ride, ev);
+    renderPastRides();
+    return true;
+  }
+  const del = e.target.closest("[data-pe-del]");
+  if (del) {
+    const ev = ride.events.find((x) => x.id === del.dataset.peDel);
+    if (ev && confirm(`「${formatEventLine(ev)}」を消しますか？`)) {
+      deleteEvent(ride.id, ev.id);
+      if (pastEdit.eventId === ev.id) pastEdit.eventId = null;
+      renderPastRides();
+      showToast("出来事を消しました");
+    }
+    return true;
+  }
+  const add = e.target.closest("[data-pe-add]");
+  if (add) {
+    // 保存を押すまでは記録に入れない（仮の出来事として編集欄だけ開く）
+    const type = add.dataset.peAdd === "seated" ? "seated" : "freed";
+    pastEdit.eventId = `new:${type}`;
+    pastEdit.header = false;
+    pastEdit.station = "町田";
+    pastEdit.seats = [];
+    renderPastRides();
+    return true;
+  }
+  const st = e.target.closest("[data-pe-station]");
+  if (st) {
+    pastEdit.station = st.dataset.peStation;
+    renderPastRides();
+    return true;
+  }
+  const seat = e.target.closest("[data-pe-seat]");
+  if (seat) {
+    const n = Number(seat.dataset.peSeat);
+    const ev = ride.events.find((x) => x.id === pastEdit.eventId);
+    const multi = !(ev && ev.type === "seated");
+    if (!multi) pastEdit.seats = [n];
+    else if (pastEdit.seats.includes(n)) pastEdit.seats = pastEdit.seats.filter((x) => x !== n);
+    else pastEdit.seats = [...pastEdit.seats, n].sort((a, b) => a - b);
+    renderPastRides();
+    return true;
+  }
+  if (e.target.closest("[data-pe-cancel]")) {
+    pastEdit.eventId = null;
+    renderPastRides();
+    return true;
+  }
+  if (e.target.closest("[data-pe-save]")) {
+    const ev = String(pastEdit.eventId).startsWith("new:")
+      ? { id: pastEdit.eventId, type: pastEdit.eventId.slice(4), isNew: true }
+      : ride.events.find((x) => x.id === pastEdit.eventId);
+    if (!ev) return true;
+    if (ev.type === "seated") {
+      if (pastEdit.seats.length !== 1) {
+        showToast("座った席を1つ選んでください");
+        return true;
+      }
+      if (ev.isNew) {
+        addEvent(ride.id, { type: "seated", station: pastEdit.station, seat: pastEdit.seats[0], seatsRaw: String(pastEdit.seats[0]) });
+      } else {
+      updateEvent(ride.id, ev.id, { type: "seated", station: pastEdit.station, seat: pastEdit.seats[0], seatsRaw: String(pastEdit.seats[0]) });
+      }
+    } else {
+      if (ev.isNew) {
+        addEvent(ride.id, { type: "freed", station: pastEdit.station, seats: [...pastEdit.seats], seatsRaw: pastEdit.seats.join("、") });
+      } else {
+      updateEvent(ride.id, ev.id, { type: "freed", station: pastEdit.station, seats: [...pastEdit.seats], seatsRaw: pastEdit.seats.join("、") });
+      }
+    }
+    pastEdit.eventId = null;
+    renderPastRides();
+    showToast("修正を保存しました");
+    return true;
+  }
+  if (e.target.closest("[data-pe-header]")) {
+    pastEdit.header = true;
+    pastEdit.eventId = null;
+    const p = ride.position || {};
+    pastEdit.pos = { car: p.car || 7, door: p.door || 2, side: p.side === "r" ? "r" : "l", seat: p.seat || 5 };
+    renderPastRides();
+    return true;
+  }
+  if (e.target.closest("[data-pe-header-cancel]")) {
+    pastEdit.header = false;
+    renderPastRides();
+    return true;
+  }
+  for (const [attr, key] of [["peCar", "car"], ["peDoor", "door"], ["pePosSeat", "seat"]]) {
+    const b = e.target.closest(`[data-${attr.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}]`);
+    if (b) {
+      pastEdit.pos[key] = Number(b.dataset[attr]);
+      renderPastRides();
+      return true;
+    }
+  }
+  const side = e.target.closest("[data-pe-side]");
+  if (side) {
+    pastEdit.pos.side = side.dataset.peSide === "r" ? "r" : "l";
+    renderPastRides();
+    return true;
+  }
+  if (e.target.closest("[data-pe-header-save]")) {
+    const box = e.target.closest("li") || document;
+    const date = box.querySelector("[data-pe-date]")?.value || ride.date;
+    const trainId = box.querySelector("[data-pe-train]")?.value || ride.trainId;
+    const train = getTrain(trainId);
+    const p = pastEdit.pos;
+    const code = positionCode(p.car, p.door, p.side, p.seat);
+    const patch = {
+      date,
+      trainId,
+      trainLabel: train.official || String(trainId).startsWith("t") ? `${train.label} ${train.dest}行き` : ride.trainLabel || "",
+      dep: train.depSagamihara || ride.dep || ""
+    };
+    if (code) patch.position = { car: p.car, door: p.door, side: p.side, seat: p.seat, code };
+    updateRideMeta(ride.id, patch);
+    pastEdit.header = false;
+    renderPastRides();
+    showToast("修正を保存しました");
+    return true;
+  }
+  return false;
+}
+/* ===== /v7 ===== */
 
 function renderLogUI() {
   const ride = getActiveRide();
@@ -912,6 +1206,7 @@ async function shareRides(rides) {
 }
 
 document.addEventListener("click", (e) => {
+  if (handlePastEditClick(e)) return;
   const trainBtn = e.target.closest("[data-train]");
   if (trainBtn) {
     state.trainId = trainBtn.dataset.train;
