@@ -14,7 +14,7 @@ import {
   isKnownTrainId,
   trainTimeFactor,
   positionCode
-} from "./model.js?v=8";
+} from "./model.js?v=9";
 import {
   loadRides,
   startRide,
@@ -43,7 +43,7 @@ import {
   parseSeatNumbers,
   reopenRide,
   autoCloseStaleRides
-} from "./log.js?v=8";
+} from "./log.js?v=9";
 
 await initModel();
 
@@ -494,7 +494,8 @@ function restoreComposerFromDraft(ride) {
     composer.seats = Array.isArray(draft.seats) ? draft.seats.map(Number).filter((n) => n >= 1 && n <= 7) : [];
     composer.note = draft.note || "";
     composer.editEventId = draft.editEventId || null;
-    composer.sitPick = false;
+    // v9: ここで sitPick を消すと、複数席を選んで「ここに座った」を押しても
+    // 直後の再描画で「どの席に座りましたか？」が出なかった（押せないように見えた原因）
     return;
   }
   if (!composer.station || !ride) composer.station = ride ? suggestNext(ride) : "町田";
@@ -570,6 +571,16 @@ function syncLogTrainOptions(forceDefault, draftTrainId) {
   else sel.value = TRAINS[curId] ? curId : "814";
 }
 
+/** v9: 着席する席を1つ選ぶボタン。複数席を選んでいたらその席だけ、0席なら1〜7。 */
+function renderSitPick() {
+  const root = $("#sit-pick-seats");
+  if (!root) return;
+  const choices = composer.seats.length >= 2 ? [...composer.seats] : [1, 2, 3, 4, 5, 6, 7];
+  root.innerHTML = choices
+    .map((n) => `<button type="button" class="choice" data-sit="${n}">${n}</button>`)
+    .join("");
+}
+
 function renderSeatButtons(root, selected, { multi, prefix }) {
   if (!root) return;
   const sel = new Set((selected || []).map(Number));
@@ -610,7 +621,7 @@ function renderComposer(ride) {
 
   $("#sit-pick").hidden = !composer.sitPick;
   if (composer.sitPick) {
-    renderSeatButtons($("#sit-pick-seats"), [], { multi: false, prefix: "sit" });
+    renderSitPick();
   }
 
   const freedBtn = $("#btn-freed");
@@ -1108,7 +1119,11 @@ function saveSeatedEvent(seat) {
   } else {
     // v8: 着席を記録したら、その乗車を自動で終了する（降車の記録は不要）
     const station = composer.station;
-    addEvent(ride.id, { type: "seated", station, seat: n, note });
+    // v9: 複数の席が空いて、そのうち1つに座った場合は、空いた席をすべて「空いた」として残す
+    if (composer.seats.length >= 2) {
+      addEvent(ride.id, { type: "freed", station, seats: [...composer.seats], note: "" , batch: "sit" });
+    }
+    addEvent(ride.id, { type: "seated", station, seat: n, note, batch: composer.seats.length >= 2 ? "sit" : undefined });
     closeRide(ride.id, { station, reason: "seated" });
     clearDraft();
     composer.editEventId = null;
@@ -1139,11 +1154,13 @@ function saveSeatedEvent(seat) {
 }
 
 function handleSeatedTap() {
-  if (composer.seats.length === 1) {
+  // v9: 1席だけ選んでいるときはその席に座った、として記録。
+  // 複数席、または0席のときは「どの席に座りましたか？」で1つ選んでもらう。
+  if (composer.seats.length === 1 && !composer.sitPick) {
     saveSeatedEvent(composer.seats[0]);
     return;
   }
-  if (composer.seats.length === 0) {
+  if (composer.editEventId && composer.seats.length !== 1) {
     showToast("座った席を1つ選んでください");
     return;
   }

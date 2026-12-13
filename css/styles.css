@@ -750,3 +750,4 @@ body[data-shot="about"] .site-header { scroll-margin-top: 0; }
 .toast { display: flex; align-items: center; gap: 12px; border-radius: 18px; }
 .toast[hidden] { display: none; }
 .toast-action { appearance: none; border: 1px solid rgba(255,255,255,0.6); background: transparent; color: #fff; border-radius: 10px; min-height: 40px; padding: 6px 12px; font: inherit; font-weight: 800; cursor: pointer; }
+#sit-pick-seats .choice { min-width: 52px; min-height: 48px; font-size: 1.1rem; }

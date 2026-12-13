@@ -361,6 +361,7 @@ export function addEvent(rideId, event) {
     if (event.seatsRaw) ev.seatsRaw = String(event.seatsRaw);
   }
   if (event.type === "board") ev.position = event.position || null;
+  if (event.batch) ev.batch = event.batch;
   if (event.type === "close") ev.reason = event.reason || "alighted";
   return patchRide(rideId, (ride) => {
     const events = ride.events.concat([ev]);
@@ -434,7 +435,12 @@ export function reopenRide(rideId) {
       events.pop();
       // 直前の着席も取り消す（押し間違いをなかったことにする）
       const prev = events[events.length - 1];
-      if (prev && prev.type === "seated") events.pop();
+      if (prev && prev.type === "seated") {
+        events.pop();
+        // v9: 複数席から座った場合に一緒に足した「空いた」も取り消す
+        const before = events[events.length - 1];
+        if (prev.batch === "sit" && before && before.type === "freed" && before.batch === "sit") events.pop();
+      }
     }
     const derived = deriveSeated({ events });
     return { ...ride, events, status: "in-progress", closedAt: null, closeReason: "", ...derived };
