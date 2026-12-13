@@ -14,7 +14,7 @@ import {
   isKnownTrainId,
   trainTimeFactor,
   positionCode
-} from "./model.js?v=7";
+} from "./model.js?v=8";
 import {
   loadRides,
   startRide,
@@ -40,8 +40,10 @@ import {
   importPayload,
   seatsLabel,
   updateRideMeta,
-  parseSeatNumbers
-} from "./log.js?v=7";
+  parseSeatNumbers,
+  reopenRide,
+  autoCloseStaleRides
+} from "./log.js?v=8";
 
 await initModel();
 
@@ -411,14 +413,29 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-function showToast(text) {
+function showToast(text, { actionLabel = "", onAction = null, ms = 2600 } = {}) {
   const toast = $("#toast");
   toast.hidden = false;
-  toast.textContent = text;
+  toast.textContent = "";
+  const span = document.createElement("span");
+  span.textContent = text;
+  toast.appendChild(span);
+  if (actionLabel && onAction) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", () => {
+      clearTimeout(showToast._t);
+      toast.hidden = true;
+      onAction();
+    });
+    toast.appendChild(btn);
+  }
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     toast.hidden = true;
-  }, 2600);
+  }, ms);
 }
 
 function doorLabel(d) {
@@ -1089,8 +1106,32 @@ function saveSeatedEvent(seat) {
     });
     showToast(`${composer.station}の着席を直しました`);
   } else {
-    addEvent(ride.id, { type: "seated", station: composer.station, seat: n, note });
-    showToast(`${composer.station}で${n}番に座った、と記録しました`);
+    // v8: 着席を記録したら、その乗車を自動で終了する（降車の記録は不要）
+    const station = composer.station;
+    addEvent(ride.id, { type: "seated", station, seat: n, note });
+    closeRide(ride.id, { station, reason: "seated" });
+    clearDraft();
+    composer.editEventId = null;
+    composer.sitPick = false;
+    composer.seats = [];
+    composer.note = "";
+    const noteEl = $("#log-note");
+    if (noteEl) noteEl.value = "";
+    renderLogUI();
+    showToast("着席を記録しました。この乗車は自動で終了しました", {
+      actionLabel: "取り消し",
+      ms: 8000,
+      onAction: () => {
+        if (getActiveRide()) {
+          showToast("別の乗車が記録中のため、取り消せませんでした");
+          return;
+        }
+        reopenRide(ride.id);
+        renderLogUI();
+        showToast("取り消ししました。この乗車の記録を続けられます");
+      }
+    });
+    return;
   }
   const updated = getActiveRide();
   clearComposerAfterSave(updated);
@@ -1164,7 +1205,8 @@ function handleCloseRide() {
   const ride = getActiveRide();
   if (!ride) return;
   if (!confirm("この乗車の記録を終了しますか？")) return;
-  closeRide(ride.id, { station: composer.station || lastMeaningfulStation(ride), reason: "alighted" });
+  // v8: 降車駅は東神奈川（この通勤で降りる駅）。乗車駅の相模原にはしない
+  closeRide(ride.id, { station: "東神奈川", reason: "alighted" });
   clearDraft();
   composer.editEventId = null;
   composer.sitPick = false;
@@ -1322,7 +1364,10 @@ $("#log-date")?.addEventListener("change", () => {
 });
 // 開きっぱなしのページや、スリープから戻ったときも日付を今日に合わせる
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") refreshBoardDate();
+  if (document.visibilityState === "visible") {
+    refreshBoardDate();
+    if (autoCloseStaleRides(todayTokyo())) renderLogUI();
+  }
 });
 window.addEventListener("pageshow", refreshBoardDate);
 $("#log-train")?.addEventListener("change", () => {
@@ -1469,5 +1514,6 @@ if ("serviceWorker" in navigator) {
   }).catch(() => {});
 }
 
+autoCloseStaleRides(todayTokyo());
 initBoardForm();
 render();

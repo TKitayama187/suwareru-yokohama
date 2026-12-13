@@ -745,3 +745,8 @@ body[data-shot="about"] .site-header { scroll-margin-top: 0; }
 .past-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .past-edit-events .ev-actions button { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-height: 44px; min-width: 56px; text-decoration: none; background: #fff; }
 .past-edit-events > li { padding: 6px 0; }
+
+/* v8: 取り消し付きトースト */
+.toast { display: flex; align-items: center; gap: 12px; border-radius: 18px; }
+.toast[hidden] { display: none; }
+.toast-action { appearance: none; border: 1px solid rgba(255,255,255,0.6); background: transparent; color: #fff; border-radius: 10px; min-height: 40px; padding: 6px 12px; font: inherit; font-weight: 800; cursor: pointer; }

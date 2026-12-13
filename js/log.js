@@ -267,6 +267,14 @@ function patchRide(rideId, fn) {
   return next;
 }
 
+/**
+ * 終了イベントの駅。乗車駅（相模原）は入れない。最後の出来事が乗車なら空にする（v8）。
+ */
+function lastNonBoardStation(events) {
+  const ev = [...(events || [])].reverse().find((e) => e.station && e.type !== "board" && e.type !== "close");
+  return ev?.station || "";
+}
+
 export function closeRide(rideId, { station = "", reason = "alighted", ts, note = "" } = {}) {
   return patchRide(rideId, (ride) => {
     if (ride.status !== "in-progress") return ride;
@@ -276,7 +284,7 @@ export function closeRide(rideId, { station = "", reason = "alighted", ts, note 
         id: newId("ev"),
         type: "close",
         ts: at,
-        station: station || lastStationOf(ride.events) || "",
+        station: station || lastNonBoardStation(ride.events) || "",
         reason,
         note
       }
@@ -299,7 +307,8 @@ export function closeRide(rideId, { station = "", reason = "alighted", ts, note 
 export function startRide({ date, trainId, trainLabel, dep, position, station = "相模原", note = "", ts } = {}) {
   const rides = loadRides();
   const active = rides.find((r) => r.status === "in-progress");
-  if (active) closeRide(active.id, { reason: "new-ride", station: lastStationOf(active.events) });
+  // v8: 前の乗車が記録中なら自動で終了（終了理由 auto）
+  if (active) closeRide(active.id, { reason: "auto", station: lastNonBoardStation(active.events) });
   const at = ts || nowIso();
   const ride = {
     id: newId(`ride-${date || "x"}-${position?.code || "pos"}`),
@@ -410,6 +419,37 @@ export function updateRideMeta(rideId, patch = {}) {
     next.metaEditedAt = nowIso();
     return next;
   });
+}
+
+/**
+ * v8: 着席で自動終了した乗車を、取り消しで記録中に戻す。
+ * 最後の出来事が「着席のため自動終了」の close なら、それと直前の着席を取り除く。
+ */
+export function reopenRide(rideId) {
+  return patchRide(rideId, (ride) => {
+    if (ride.status !== "closed") return ride;
+    const events = [...(ride.events || [])];
+    const last = events[events.length - 1];
+    if (last && last.type === "close" && last.reason === "seated") {
+      events.pop();
+      // 直前の着席も取り消す（押し間違いをなかったことにする）
+      const prev = events[events.length - 1];
+      if (prev && prev.type === "seated") events.pop();
+    }
+    const derived = deriveSeated({ events });
+    return { ...ride, events, status: "in-progress", closedAt: null, closeReason: "", ...derived };
+  });
+}
+
+/**
+ * v8: 日付（東京）が今日より前のまま記録中になっている乗車を自動で終了する（理由 auto）。
+ * 降車の記録を忘れたまま翌日以降にアプリを開いた場合の後始末。駅は最後の出来事の駅（乗車駅は入れない）。
+ */
+export function autoCloseStaleRides(today = tokyoDateOf()) {
+  const rides = loadRides();
+  const stale = rides.filter((r) => r.status === "in-progress" && r.date && r.date < today);
+  for (const r of stale) closeRide(r.id, { reason: "auto", station: lastNonBoardStation(r.events) });
+  return stale.length;
 }
 
 export function deleteRide(rideId) {
@@ -535,6 +575,8 @@ export function formatEventLine(ev) {
     return `${ev.station || "駅不明"}: ${n}着席`;
   }
   if (ev.type === "close") {
+    if (ev.reason === "seated") return `着席のため自動終了${ev.station ? "（" + ev.station + "）" : ""}`;
+    if (ev.reason === "auto") return `自動で終了${ev.station ? "（" + ev.station + "）" : ""}`;
     const why = ev.reason === "new-ride" ? "次の乗車のため終了" : ev.reason === "migrated" ? "移行" : "降車・終了";
     return `${why}${ev.station ? "（" + ev.station + "）" : ""}`;
   }
