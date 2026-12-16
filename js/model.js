@@ -277,7 +277,21 @@ export function terminatesAtHigashiKanagawa(trainId) {
  * v6: 号車ごとの上がり幅の補正（1.0が補正なし）。観測2件による小さな補正のみ。
  * 3号車: 12/3・12/9とも着席、大口で約10人立ち。→ 1.2（町田で約+3pt）
  */
-export const CAR_GAIN_BIAS = { 3: 1.2 };
+export const CAR_GAIN_BIAS = {};
+
+/**
+ * v10: 3号車の記録による校正（ピーク帯）。
+ * 3号車は4回乗車し、町田で座れたのは1回（12/3）。12/9・12/10・12/14は町田で席が空いても取れず、長津田で着席。
+ * 長津田まで（町田を含む）は4回中4回着席。
+ * 町田: v6の上方修正を外したうえで、記録に寄せてさらに下げる。一様事前分布での平均 (1+1)/(4+2)=33%、
+ *       モデル（補正なし約44%）を2回分の事前情報として混ぜると約36%。8:20で約35%、止まり便は+3ptで約38%。
+ * 長津田まで: (4+1)/(4+2)=83%。モデル値との差を長津田以降に足す。
+ */
+export const CAR3_OBS = {
+  machidaDrop: 0.087,
+  nagatsutaTarget: 0.83,
+  note: "3号車 4回: 町田1回、長津田まで4回"
+};
 
 function clamp01(x) {
   return Math.max(0.04, Math.min(0.84, x));
@@ -371,6 +385,19 @@ export function carJourney(trainId, car) {
       if (after) row.p = clamp01(row.p + TERMINATING_BOOST);
     }
   }
+  if (car === 3) {
+    // v10: 町田・成瀬は下げ、長津田以降は記録（4回中4回）に合わせて上げる。早い便は時刻係数のぶんだけ弱める
+    const f = Math.max(0, Math.min(1, factor));
+    const baseN = sim.find((r) => r.name === "長津田").p;
+    const lift = Math.max(0, CAR3_OBS.nagatsutaTarget - baseN) * f;
+    let stage = 0;
+    for (const row of sim) {
+      if (row.name === "町田") stage = 1;
+      if (row.name === "長津田") stage = 2;
+      if (stage === 1) row.p = clamp01(row.p - CAR3_OBS.machidaDrop * f);
+      if (stage === 2) row.p = clamp01(row.p + lift);
+    }
+  }
   const timeOf = Object.fromEntries(train.stops);
   const soFar = [];
   return sim.map((row) => {
@@ -379,6 +406,8 @@ export function carJourney(trainId, car) {
     let source = "estimate";
     if (car === USUAL_CAR && row.name === "町田" && factor === 1) source = "user";
     if (car === USUAL_CAR && row.name === "新横浜" && factor === 1) source = "user-direction";
+    if (car === 3 && row.name === "町田" && factor === 1) source = "car3-obs";
+    if (car === 3 && row.name === "長津田" && factor === 1) source = "car3-obs-n";
     const pt = point(st, timeOf[row.name], row.p, row.rawGain, source, car, soFar);
     pt.alightFactor = factor;
     return pt;

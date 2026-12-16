@@ -14,7 +14,7 @@ import {
   isKnownTrainId,
   trainTimeFactor,
   positionCode
-} from "./model.js?v=9";
+} from "./model.js?v=10";
 import {
   loadRides,
   startRide,
@@ -43,7 +43,7 @@ import {
   parseSeatNumbers,
   reopenRide,
   autoCloseStaleRides
-} from "./log.js?v=9";
+} from "./log.js?v=10";
 
 await initModel();
 
@@ -185,6 +185,7 @@ function renderReco(modeLabel, best, usual, same, cars, factor) {
         <p class="trade-why">後ろから2両目 · 東神奈川の乗換専用階段</p>
         <p class="trade-machida"><strong>${pct(usual.atMachida.p)}</strong><span class="trade-mark">${usualMark}</span></p>
         <p class="trade-machida-cap">町田で座れる見込み${factor === 1 ? badge("ユーザー校正") : badge("早い便の目安")}</p>
+        <p class="trade-nagatsuta">長津田まで ${pct(usual.atNagatsuta.p)}（${usual.atNagatsuta.mark}）· ${nagatsutaBasis(usual.car)}</p>
         <p class="trade-bonus">新横浜のあと ${pct(usual.atShinYokohama.p)}（${usual.atShinYokohama.mark}）· 参考</p>
         <p class="trade-walk">${usual.transferWalk.label}</p>
       </article>
@@ -194,12 +195,18 @@ function renderReco(modeLabel, best, usual, same, cars, factor) {
         <p class="trade-why">${same ? "乗換最短と、町田での空きが両立しやすい" : tradeWhy(best)}</p>
         <p class="trade-machida"><strong>${pct(best.atMachida.p)}</strong><span class="trade-mark">${bestMark}</span></p>
         <p class="trade-machida-cap">町田で座れる見込み</p>
+        <p class="trade-nagatsuta">長津田まで ${pct(best.atNagatsuta.p)}（${best.atNagatsuta.mark}）· ${nagatsutaBasis(best.car)}</p>
         <p class="trade-bonus">新横浜のあと ${pct(best.atShinYokohama.p)}（${best.atShinYokohama.mark}）· 参考</p>
         <p class="trade-walk">${best.transferWalk.label}</p>
       </article>
     </div>
     <p class="trade-note">${same ? sameNote(usual, cars, factor) : tradeNote(best, usual)}</p>
   `;
+}
+
+/** v10: 「長津田までに座れる見込み」の根拠。3号車だけ記録4回に基づく。 */
+function nagatsutaBasis(car) {
+  return car === 3 ? "記録4回中4回" : "推定";
 }
 
 function badge(text) {
@@ -259,7 +266,7 @@ function renderCarRow(c, bestCar, focusCar) {
         <span class="arrow">→</span>
         <span class="m muted-mark" title="新横浜（参考）">${c.atShinYokohama.mark}</span>
       </span>
-      <span class="car-p">${pct(c.atMachida.p)}<small>町田</small><span class="car-bonus">${pct(c.atShinYokohama.p)} 新横浜</span></span>
+      <span class="car-p">${pct(c.atMachida.p)}<small>町田</small><span class="car-nagatsuta">長津田まで ${pct(c.atNagatsuta.p)}<small>${nagatsutaBasis(c.car)}</small></span><span class="car-bonus">${pct(c.atShinYokohama.p)} 新横浜（参考）</span></span>
       <span class="car-tags">
         ${c.usual ? '<span class="tag tag-usual">いつもの</span>' : ""}
         ${c.car === bestCar ? '<span class="tag tag-best">おすすめ</span>' : ""}
@@ -317,6 +324,9 @@ function extraHint(s, focus, factor) {
     }
     return why35;
   }
+  if (s.name === "長津田" && focus.car === 3 && factor >= 0.95) {
+    return `<p class="j-hint">3号車は4回乗って、長津田までに4回とも座れています（12/3は町田、12/9・12/10・12/14は長津田）。町田では4回中1回でした。</p>`;
+  }
   if (s.name === "新横浜") {
     return `<p class="j-hint">参考値です。列車全体では降車が多い、という体感と整合します。階段は2・4・5号車寄りのため、7号車の上積みは限定的（推定）です。</p>`;
   }
@@ -340,7 +350,11 @@ function renderJourney(focus, usual, best, factor) {
           ? badge("ユーザー校正")
           : s.source === "user-direction"
             ? badge("体感の方向・号車位置は推定")
-            : "";
+            : s.source === "car3-obs"
+              ? badge("3号車の記録4回中1回")
+              : s.source === "car3-obs-n"
+                ? badge("3号車の記録4回中4回")
+                : "";
       const key = isMachida || s.transferShare > 0 || s.name === "淵野辺" || s.name === "鴨居";
       return `
         <li class="${key ? "is-key" : ""} ${isMachida ? "is-primary" : ""}">
